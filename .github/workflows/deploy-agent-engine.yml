@@ -35,9 +35,13 @@ jobs:
       GCP_PROJECT_ID: qwiklabs-gcp-01-10185911da63
       GCP_PROJECT_NUMBER: "40727297000"
       GCP_REGION: us-central1
-      # On the first run in this region the deploy script will *create* a
-      # new reasoning engine (no engine matches the default display_name
-      # "resources-hackathon" yet). Subsequent runs will update it in place.
+      AGENT_DISPLAY_NAME: resources-hackathon
+      # The reasoning engine that this workflow is *pinned* to. The deploy
+      # script matches existing engines by (region, display_name) and
+      # updates the matching one in place. The post-deploy assertion below
+      # fails the run if a new engine ever gets created instead.
+      EXPECTED_AGENT_ENGINE_ID: "1879364988787752960"
+      EXPECTED_AGENT_ENGINE_RESOURCE: projects/40727297000/locations/us-central1/reasoningEngines/1879364988787752960
       # NOTE: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION and
       # GOOGLE_GENAI_USE_VERTEXAI are *reserved* by Vertex AI Agent Engine
       # and injected automatically into the runtime, so they must NOT be
@@ -73,10 +77,11 @@ jobs:
       - name: Install project dependencies
         run: uv sync --locked
 
-      - name: Deploy to Agent Engine (create on first run, update afterwards)
+      - name: Deploy to Agent Engine (update pinned engine in place)
         env:
-          # The deploy script matches by --display-name within the target
-          # region. First run in us-central1 -> creates a new engine.
+          # The deploy script matches by (--location, --display-name) and
+          # updates the existing engine. The pinned engine is asserted in
+          # the next step.
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: |
           uv export --no-hashes --no-sources --no-header --no-dev \
@@ -86,11 +91,25 @@ jobs:
           uv run python -m agent05_youtube_highlights_agent.app_utils.deploy \
             --project "${GCP_PROJECT_ID}" \
             --location "${GCP_REGION}" \
+            --display-name "${AGENT_DISPLAY_NAME}" \
             --source-packages=./agent05_youtube_highlights_agent \
             --entrypoint-module=agent05_youtube_highlights_agent.agent_engine_app \
             --entrypoint-object=agent_engine \
             --requirements-file=agent05_youtube_highlights_agent/app_utils/.requirements.txt \
             --set-env-vars="COMMIT_SHA=${GITHUB_SHA},YOUTUBE_API_KEY=${YOUTUBE_API_KEY}"
+
+      - name: Assert deploy targeted the pinned engine
+        run: |
+          ACTUAL=$(python -c "import json; print(json.load(open('deployment_metadata.json'))['remote_agent_engine_id'])")
+          echo "Deployed to: ${ACTUAL}"
+          echo "Expected:    ${EXPECTED_AGENT_ENGINE_RESOURCE}"
+          if [ "${ACTUAL}" != "${EXPECTED_AGENT_ENGINE_RESOURCE}" ]; then
+            echo "::error::Deployment targeted the wrong reasoning engine."
+            echo "::error::A new engine was created instead of updating ${EXPECTED_AGENT_ENGINE_ID}."
+            echo "::error::Most likely the pinned engine was deleted, or another engine in"
+            echo "::error::${GCP_REGION} now shares the display_name '${AGENT_DISPLAY_NAME}'."
+            exit 1
+          fi
 
       - name: Upload deployment metadata as artifact
         uses: actions/upload-artifact@v4
