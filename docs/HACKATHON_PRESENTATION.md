@@ -342,9 +342,32 @@ Explanation: Coca-Cola perimeter board visible behind the corner flag…
 5. **WIF > JSON keys** — zero secrets to rotate, scoped per-repo via `attribute.repository`.
 6. **ParallelAgent with cost guardrails** — short-circuiting empty slots in `before_model_callback` saved unnecessary `gemini-2.5-pro` calls when the ranker returned <3 videos.
 
+------
+
+## 12. Strategic Roadmap: Optimization & Scalability
+
+As the system transitions from a hackathon prototype to a production-grade tool, the following technical optimizations are planned to increase throughput and reduce operational costs:
+
+* **Dynamic Frame Sampling & Keyframe Extraction**: Currently, the system passes full video data to Gemini 2.5 Pro. Future iterations will implement a pre-processing layer to extract keyframes or sample intervals (e.g., one frame every 2 seconds) to reduce token ingress and improve inference speed.
+* **Expanded Video Corpus Auditing**: The current `ParallelAgent` architecture is capped at 3 concurrent audits to manage latency. This will be scaled to a distributed "Batch Audit" mode capable of processing 10+ videos per request by utilizing asynchronous worker pools.
+* **Multi-Model Verification (Ensembling)**: Implementing a "Verification Agent" that uses a lighter model (Gemini 2.5 Flash) to cross-reference the findings of the Pro model, filtering out potential hallucinations in timecode reporting.
+* **Automated Video Ingestion via Pub/Sub**: Moving beyond manual briefs to an automated monitoring system that triggers audits whenever a specific creator uploads a new video.
+
 ---
 
-## 12. Tech Stack
+## 13. Advanced Functional Horizons: Market Intelligence
+
+To provide deeper value for sponsorship and marketing teams, the agent will evolve from a visibility auditor into a comprehensive ROI engine:
+
+* **Campaign Impact & Sentiment Synthesis**: Integrating social signals (comments, likes, and sentiment analysis) alongside visual placement to determine if the product appearance correlates with positive brand perception.
+* **Automated Media Value (AMV) Reporting**: Generating complex reports that assign a monetary value to the visual exposure based on on-screen duration, logo size (prominence), and the video's total reach.
+* **Competitor Benchmarking**: Introducing a "Share of Voice" functionality that audits a single video for multiple competing brands simultaneously to report which sponsor dominated the viewer's attention.
+* **Direct Export Integrations**: Automating the delivery of "Evidence Packs" directly into CRM or Project Management tools (e.g., Salesforce, Monday.com) via dedicated ADK tool connectors.
+* **Visual Contextualization**: Enhancing the `brief_splitter` to detect not just the logo, but the *context* of the placement—distinguishing between a background billboard, an organic product mention, or a dedicated paid integration.
+
+---
+
+## 13. Tech Stack
 
 | Layer | Technology |
 |---|---|
@@ -362,7 +385,7 @@ Explanation: Coca-Cola perimeter board visible behind the corner flag…
 
 ---
 
-## 13. Repository Map
+## 14. Repository Map
 
 ```
 HACKATHON/
@@ -385,7 +408,7 @@ HACKATHON/
 
 ---
 
-## 14. Key Links for the Demo
+## 15. Key Links for the Demo
 
 - **Live engine:** Vertex AI Console → Agent Engine → `resources-hackathon` (us-central1)
 - **Engine ID:** `1879364988787752960`
