@@ -1,0 +1,29 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# intellij
+.idea
+
+# npm stuff used to compile a PDF from .md
+node_modules
+package.json
+*lock.yaml
+
+# custom
+.DS_Store
+.env
+token.json
+*_credentials.json
+*.adk
+*.zip
+agent_descriptions*
+.claude/
+
