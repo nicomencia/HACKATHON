@@ -37,11 +37,10 @@ jobs:
       GCP_REGION: us-east1
       # Existing reasoning engine that we keep updating in-place
       AGENT_ENGINE_RESOURCE: projects/40727297000/locations/us-east1/reasoningEngines/6624865420606177280
-
-      # ---- Runtime env vars baked into the Agent Engine deployment -----
-      GOOGLE_CLOUD_PROJECT: qwiklabs-gcp-01-10185911da63
-      GOOGLE_CLOUD_LOCATION: us-east1
-      GOOGLE_GENAI_USE_VERTEXAI: "TRUE"
+      # NOTE: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION and
+      # GOOGLE_GENAI_USE_VERTEXAI are *reserved* by Vertex AI Agent Engine
+      # and injected automatically into the runtime, so they must NOT be
+      # passed via --set-env-vars.
 
     steps:
       - name: Checkout
@@ -91,7 +90,7 @@ jobs:
             --entrypoint-module=agent05_youtube_highlights_agent.agent_engine_app \
             --entrypoint-object=agent_engine \
             --requirements-file=agent05_youtube_highlights_agent/app_utils/.requirements.txt \
-            --set-env-vars="COMMIT_SHA=${GITHUB_SHA},GOOGLE_CLOUD_PROJECT=${GCP_PROJECT_ID},GOOGLE_CLOUD_LOCATION=${GCP_REGION},GOOGLE_GENAI_USE_VERTEXAI=TRUE,YOUTUBE_API_KEY=${YOUTUBE_API_KEY}"
+            --set-env-vars="COMMIT_SHA=${GITHUB_SHA},YOUTUBE_API_KEY=${YOUTUBE_API_KEY}"
 
       - name: Upload deployment metadata as artifact
         uses: actions/upload-artifact@v4
