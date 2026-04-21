@@ -1,3 +1,5 @@
+"""YouTube Data API v3 tool used by the search sub-agent."""
+
 import os
 
 from google.adk.tools.tool_context import ToolContext
@@ -9,23 +11,28 @@ YOUTUBE_API_VERSION = "v3"
 
 
 def youtube_search(query: str, tool_context: ToolContext) -> list:
-    """Search YouTube for up to fifteen embeddable videos matching the query.
+    """Search YouTube Data API v3 for embeddable videos matching ``query``.
 
-    Use this tool whenever you need fresh candidate videos from YouTube Data API v3.
+    Returns up to 15 results (``maxResults=15``) of type ``video`` with ``videoEmbeddable=true``
+    so downstream ranking can pick a strong top-3 for multimodal audits.
 
     Args:
-        query: Natural-language search string (topic, product, channel, etc.).
-        tool_context: ADK tool context (injected by the runtime).
+        query: Search string built by the LLM (category, brand, event, channel hints, etc.).
+        tool_context: Injected by ADK; required for tool signature. Not sent to YouTube.
 
     Returns:
-        A list of dicts with keys video_id, title, and url for each result.
+        A list of dicts, each with ``video_id``, ``title``, and ``url`` (watch URL).
+
+    Raises:
+        RuntimeError: If ``YOUTUBE_API_KEY`` is not set in the environment.
     """
-    _ = tool_context
+    _ = tool_context  # injected by ADK; not passed to YouTube API
     if not YOUTUBE_API_KEY:
         raise RuntimeError("YOUTUBE_API_KEY not set.")
     youtube = build(
         YOUTUBE_API_SERVICE_NAME, YOUTUBE_API_VERSION, developerKey=YOUTUBE_API_KEY
     )
+    # ``maxResults=15`` gives the ranker enough candidates to pick a strong top-3.
     response = (
         youtube.search()
         .list(
