@@ -110,3 +110,5 @@ In the Cloud Console, go to "APIs & Services" -> "Credentials." Click "Create Cr
  - Test the deployed version of the agent
  - Link the agent to a Gemini Enterprise application
  - Make sure it works in Gemini Enterprise as well
+
+<!-- ci: trigger auto-deploy test (2026-04-21 12:17:49) -->
