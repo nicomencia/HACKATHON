@@ -207,3 +207,7 @@ root_agent = SequentialAgent(
     ),
     sub_agents=[youtube_search_agent, rank_agent, multimodal_agent],
 )
+
+from google.adk.apps import App
+
+app = App(root_agent=root_agent, name="agent05_youtube_highlights_agent")
