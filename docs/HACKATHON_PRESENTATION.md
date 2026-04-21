@@ -367,7 +367,7 @@ To provide deeper value for sponsorship and marketing teams, the agent will evol
 
 ---
 
-## 13. Tech Stack
+## 14. Tech Stack
 
 | Layer | Technology |
 |---|---|
@@ -385,7 +385,7 @@ To provide deeper value for sponsorship and marketing teams, the agent will evol
 
 ---
 
-## 14. Repository Map
+## 15. Repository Map
 
 ```
 HACKATHON/
@@ -408,7 +408,7 @@ HACKATHON/
 
 ---
 
-## 15. Key Links for the Demo
+## 16. Key Links for the Demo
 
 - **Live engine:** Vertex AI Console → Agent Engine → `resources-hackathon` (us-central1)
 - **Engine ID:** `1879364988787752960`
