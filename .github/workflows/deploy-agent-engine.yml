@@ -34,9 +34,10 @@ jobs:
       # ---- GCP target ----------------------------------------------------
       GCP_PROJECT_ID: qwiklabs-gcp-01-10185911da63
       GCP_PROJECT_NUMBER: "40727297000"
-      GCP_REGION: us-east1
-      # Existing reasoning engine that we keep updating in-place
-      AGENT_ENGINE_RESOURCE: projects/40727297000/locations/us-east1/reasoningEngines/6624865420606177280
+      GCP_REGION: us-central1
+      # On the first run in this region the deploy script will *create* a
+      # new reasoning engine (no engine matches the default display_name
+      # "resources-hackathon" yet). Subsequent runs will update it in place.
       # NOTE: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION and
       # GOOGLE_GENAI_USE_VERTEXAI are *reserved* by Vertex AI Agent Engine
       # and injected automatically into the runtime, so they must NOT be
@@ -72,11 +73,10 @@ jobs:
       - name: Install project dependencies
         run: uv sync --locked
 
-      - name: Deploy to Agent Engine (update existing engine in place)
+      - name: Deploy to Agent Engine (create on first run, update afterwards)
         env:
-          # `make deploy` -> python -m ...app_utils.deploy
-          # The deploy script matches by --display-name and updates the
-          # already-deployed engine (resources-hackathon).
+          # The deploy script matches by --display-name within the target
+          # region. First run in us-central1 -> creates a new engine.
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: |
           uv export --no-hashes --no-sources --no-header --no-dev \
