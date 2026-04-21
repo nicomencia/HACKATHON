@@ -1,0 +1,101 @@
+name: Deploy Agent Engine
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "resources_hackathon/agent05_youtube_highlights_agent/**"
+      - "resources_hackathon/pyproject.toml"
+      - "resources_hackathon/uv.lock"
+      - "resources_hackathon/Makefile"
+      - ".github/workflows/deploy-agent-engine.yml"
+  workflow_dispatch: {}
+
+# Workload Identity Federation requires id-token: write
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-agent-engine
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Vertex AI Agent Engine
+    runs-on: ubuntu-latest
+    environment: prod
+
+    defaults:
+      run:
+        working-directory: resources_hackathon
+
+    env:
+      # ---- GCP target ----------------------------------------------------
+      GCP_PROJECT_ID: qwiklabs-gcp-01-10185911da63
+      GCP_PROJECT_NUMBER: "40727297000"
+      GCP_REGION: us-east1
+      # Existing reasoning engine that we keep updating in-place
+      AGENT_ENGINE_RESOURCE: projects/40727297000/locations/us-east1/reasoningEngines/6624865420606177280
+
+      # ---- Runtime env vars baked into the Agent Engine deployment -----
+      GOOGLE_CLOUD_PROJECT: qwiklabs-gcp-01-10185911da63
+      GOOGLE_CLOUD_LOCATION: us-east1
+      GOOGLE_GENAI_USE_VERTEXAI: "TRUE"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (WIF)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.8.13"
+          enable-cache: true
+
+      - name: Install project dependencies
+        run: uv sync --locked
+
+      - name: Deploy to Agent Engine (update existing engine in place)
+        env:
+          # `make deploy` -> python -m ...app_utils.deploy
+          # The deploy script matches by --display-name and updates the
+          # already-deployed engine (resources-hackathon).
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          uv export --no-hashes --no-sources --no-header --no-dev \
+            --no-emit-project --no-annotate --locked \
+            > agent05_youtube_highlights_agent/app_utils/.requirements.txt
+
+          uv run python -m agent05_youtube_highlights_agent.app_utils.deploy \
+            --project "${GCP_PROJECT_ID}" \
+            --location "${GCP_REGION}" \
+            --source-packages=./agent05_youtube_highlights_agent \
+            --entrypoint-module=agent05_youtube_highlights_agent.agent_engine_app \
+            --entrypoint-object=agent_engine \
+            --requirements-file=agent05_youtube_highlights_agent/app_utils/.requirements.txt \
+            --set-env-vars="COMMIT_SHA=${GITHUB_SHA},GOOGLE_CLOUD_PROJECT=${GCP_PROJECT_ID},GOOGLE_CLOUD_LOCATION=${GCP_REGION},GOOGLE_GENAI_USE_VERTEXAI=TRUE,YOUTUBE_API_KEY=${YOUTUBE_API_KEY}"
+
+      - name: Upload deployment metadata as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-metadata-${{ github.sha }}
+          path: resources_hackathon/deployment_metadata.json
+          if-no-files-found: warn
