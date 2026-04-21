@@ -19,18 +19,28 @@ from .prompt import (
     youtube_search_agent_prompt,
 )
 from .tools import youtube_search
+from youtube_transcript_api import YouTubeTranscriptApi
+
 
 
 class RankedVideo(BaseModel):
+    video_id: str
+    title: str
+    url: HttpUrl
+    reason: str
     """Represents the video selected by the ranking agent."""
 
 
 def search_tool_output_callback(
     tool: BaseTool, args: Dict[str, Any], tool_context: ToolContext, tool_response: Dict
 ) -> Optional[Dict]:
-    # Store for later resue the user query and the youtube search result
-    return None
+    tool_context.state["youtube_results"] = tool_response
+    tool_context.state["user_query"] = args.get("query")
+    return tool_response
 
+def get_transcript(video_id: str):
+    transcript = YouTubeTranscriptApi.get_transcript(video_id)
+    return " ".join([t["text"] for t in transcript])
 
 def rank_output_callback(
     callback_context: CallbackContext, llm_response: LlmResponse
@@ -65,6 +75,31 @@ os.environ.setdefault("GOOGLE_CLOUD_PROJECT", project_id)
 os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "global")
 os.environ.setdefault("GOOGLE_GENAI_USE_VERTEXAI", "True")
 
+search_agent = LlmAgent(
+    name="youtube_agent",
+    model="gemini-2.5-flash",
+    prompt=youtube_search_agent_prompt,
+    tools=[youtube_search],
+    tool_output_callback=search_tool_output_callback,
+)
+
+rank_agent = LlmAgent(
+    name="rank_agent",
+    model="gemini-2.5-pro",
+    prompt=rank_agent_prompt,
+    output_schema=RankedVideo,
+)
+
+multimodal_agent = LlmAgent(
+    name="multimodal_agent",
+    model="gemini-2.5-pro",
+    prompt=multimodal_agent_prompt,
+)
+
+root_agent = SequentialAgent(
+    name="youtube_highlights_agent",
+    agents=[search_agent, rank_agent, multimodal_agent],
+)
 
 # TODO: Define the YouTube Search Agent
 # This agent should be an LlmAgent that uses the `youtube_search` tool to find videos.
