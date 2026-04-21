@@ -34,8 +34,9 @@ jobs:
       # ---- GCP target ----------------------------------------------------
       GCP_PROJECT_ID: qwiklabs-gcp-01-10185911da63
       GCP_PROJECT_NUMBER: "40727297000"
-      GCP_REGION: us-central1
-      AGENT_DISPLAY_NAME: youtube_search_agent
+      GCP_REGION: us-east1
+      # Existing reasoning engine that we keep updating in-place
+      AGENT_ENGINE_RESOURCE: projects/40727297000/locations/us-east1/reasoningEngines/6624865420606177280
       # NOTE: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION and
       # GOOGLE_GENAI_USE_VERTEXAI are *reserved* by Vertex AI Agent Engine
       # and injected automatically into the runtime, so they must NOT be
@@ -71,11 +72,11 @@ jobs:
       - name: Install project dependencies
         run: uv sync --locked
 
-      - name: Deploy to Agent Engine (update existing or create new)
+      - name: Deploy to Agent Engine (update existing engine in place)
         env:
           # `make deploy` -> python -m ...app_utils.deploy
-          # The deploy script matches by --display-name; if no engine in
-          # the target region has that display name a new one is created.
+          # The deploy script matches by --display-name and updates the
+          # already-deployed engine (resources-hackathon).
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: |
           uv export --no-hashes --no-sources --no-header --no-dev \
@@ -85,7 +86,6 @@ jobs:
           uv run python -m agent05_youtube_highlights_agent.app_utils.deploy \
             --project "${GCP_PROJECT_ID}" \
             --location "${GCP_REGION}" \
-            --display-name "${AGENT_DISPLAY_NAME}" \
             --source-packages=./agent05_youtube_highlights_agent \
             --entrypoint-module=agent05_youtube_highlights_agent.agent_engine_app \
             --entrypoint-object=agent_engine \
