@@ -16,12 +16,16 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
     Returns up to 15 results (``maxResults=15``) of type ``video`` with ``videoEmbeddable=true``
     so downstream ranking can pick a strong top-3 for multimodal audits.
 
+    After ``search().list``, calls ``videos().list`` with ``part=statistics`` to attach each
+    video's public **view count** (``view_count``) for impact / reach reporting.
+
     Args:
         query: Search string built by the LLM (category, brand, event, channel hints, etc.).
         tool_context: Injected by ADK; required for tool signature. Not sent to YouTube.
 
     Returns:
-        A list of dicts, each with ``video_id``, ``title``, and ``url`` (watch URL).
+        A list of dicts, each with ``video_id``, ``title``, ``url`` (watch URL), and
+        ``view_count`` (string digits from the API) when statistics are available.
 
     Raises:
         RuntimeError: If ``YOUTUBE_API_KEY`` is not set in the environment.
@@ -40,11 +44,34 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
         )
         .execute()
     )
-    return [
-        {
-            "video_id": item["id"]["videoId"],
-            "title": item["snippet"]["title"],
-            "url": f'https://www.youtube.com/watch?v={item["id"]["videoId"]}',
+    out: list[dict[str, str]] = []
+    for item in response.get("items", []):
+        vid = item["id"]["videoId"]
+        snippet = item.get("snippet") or {}
+        row: dict[str, str] = {
+            "video_id": vid,
+            "title": snippet.get("title", ""),
+            "url": f"https://www.youtube.com/watch?v={vid}",
         }
-        for item in response.get("items", [])
-    ]
+        out.append(row)
+
+    if out:
+        ids = ",".join(r["video_id"] for r in out)
+        stats_resp = (
+            youtube.videos()
+            .list(part="statistics", id=ids, maxResults=len(out))
+            .execute()
+        )
+        by_id: dict[str, str] = {}
+        for vit in stats_resp.get("items", []):
+            vid = vit.get("id")
+            st = vit.get("statistics") or {}
+            vc = st.get("viewCount")
+            if vid and vc is not None:
+                by_id[str(vid)] = str(vc)
+        for row in out:
+            vc = by_id.get(row["video_id"])
+            if vc is not None:
+                row["view_count"] = vc
+
+    return out
