@@ -9,7 +9,7 @@ YOUTUBE_API_VERSION = "v3"
 
 
 def youtube_search(query: str, tool_context: ToolContext) -> list:
-    """Search YouTube for up to five embeddable videos matching the query.
+    """Search YouTube for up to fifteen embeddable videos matching the query.
 
     Use this tool whenever you need fresh candidate videos from YouTube Data API v3.
 
@@ -29,7 +29,7 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
     response = (
         youtube.search()
         .list(
-            q=query, part="snippet", type="video", maxResults=5, videoEmbeddable="true"
+            q=query, part="snippet", type="video", maxResults=15, videoEmbeddable="true"
         )
         .execute()
     )

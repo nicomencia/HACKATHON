@@ -19,12 +19,10 @@ En otras palabras: medir **exposición visual real** no debería depender de un 
 
 Un **SaaS de auditoría de ROI visual** (o módulo dentro de una suite de medición de campañas):
 
-1. La agencia o la marca introduce un **prompt de auditoría** en lenguaje natural, por ejemplo:  
-   *«Encuentra los momentos en los que aparece una lata de Red Bull sobre el escritorio»*  
-   o *«Momentos con el logo de Razer claramente visible en el monitor»*.
-2. El sistema localiza el **vídeo de YouTube** relevante (búsqueda + selección del mejor candidato).
-3. Un modelo **multimodal** analiza el vídeo con foco **visual** (presencia del objeto/marca en encuadre), no en “de qué habla” el youtuber salvo que ayude a desambiguar.
-4. La salida incluye **timecodes**, enlace con salto a segundo (`?t=…`), **confianza** y texto explicativo—apto para informes y seguimiento de campaña.
+1. La agencia introduce un **prompt** que suele combinar **categoría de contenido** (ej. “vídeos del Mundial de fútbol”, “final NBA”) y **marca u objeto visual** (ej. “logo de Coca-Cola”, “lata en el banquillo”).
+2. El sistema **busca en YouTube**, **ordena** los resultados y se queda con los **3 vídeos más importantes** para auditar en paralelo (configuración actual del pipeline).
+3. Tres pasadas **multimodales** (una por vídeo) estiman presencia de la marca, **timecodes**, y **aproximación de fotogramas/tiempo en pantalla** (estimación del modelo, no un conteo forense frame-a-frame).
+4. Un agente **sintetizador** resume: en **cuántos** de esos vídeos aparece la marca con claridad y un **agregado aproximado** de exposición en fotogramas, con caveats para el cliente.
 
 > **Importante:** Este agente es un **asistente de primer paso**: acelera localización y evidencia cualitativa/cuasi-cuantitativa. Para **duración exacta en segundos** agregados en vídeos muy largos, un producto comercial suele combinar esto con muestreo sistemático, reglas de negocio y revisión humana en hitos críticos.
 
@@ -32,17 +30,18 @@ Un **SaaS de auditoría de ROI visual** (o módulo dentro de una suite de medici
 
 | Etapa | Rol |
 |--------|-----|
-| Búsqueda | Traduce el brief de auditoría en una consulta a YouTube Data API y obtiene candidatos. |
-| Ranking | Elige **un** vídeo óptimo para auditar según el brief (formato, título, canal, plausibilidad de exposición en pantalla). |
-| Análisis multimodal | Inspecciona el vídeo de forma **orientada a fotogramas / presencia visual** y devuelve un **Informe de auditoría de placement visual** con momento principal y, si aplica, avistamientos adicionales. |
+| Búsqueda | A partir del mensaje del usuario, formula una query a YouTube Data API (hasta 15 resultados) mezclando **categoría + marca**. |
+| Ranking | Elige los **3 vídeos más relevantes** (o menos si no hay tantos) para medir visibilidad de marca en ese contexto. |
+| Auditoría en paralelo | Tres agentes multimodales analizan cada vídeo por separado: presencia de marca, segmentos, estimación de tiempo y **fotogramas aproximados**. |
+| Síntesis | **Cross-Video Brand Visibility Summary**: cuántos vídeos con presencia clara, totales agregados aproximados y caveats. |
 
 El comportamiento está definido en `prompt.py` y las descripciones de los sub-agentes en `agent.py`, alineados con este caso de uso.
 
 ## Ejemplos de prompts para demo o evaluación
 
+- *«De los vídeos del Mundial de fútbol en YouTube, ¿en cuántos aparece el logo de Coca-Cola y cuánto dura en pantalla?»* (ejemplo de **categoría + marca**.)
 - *«Audita el último stream de [canal]; busca latas de [marca] visibles en el escritorio».*
-- *«En este review de [producto], ¿dónde se ve claramente la caja de [marca] en segundo plano?».*
-- *«Momentos con el logo [X] en la sudadera del presentador».*
+- *«Resúmenes NBA recientes: presencia visual del logo de [marca] en publicidad de banda».*
 
 ## Configuración técnica (resumen)
 
