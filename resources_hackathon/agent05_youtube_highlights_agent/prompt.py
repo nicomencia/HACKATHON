@@ -61,7 +61,8 @@ product/brand to detect (that happens later on the video pixels).
 
 **YouTube search query used upstream:** {user_youtube_query}
 
-**Search results** (JSON array; each item has video_id, title, url): {youtube_search_results_json}
+**Search results** (JSON array; each item has video_id, title, url, and often view_count):
+{youtube_search_results_json}
 
 Your job:
 1. Pick the **top 3** videos **most relevant to the event/programme** described in `event_context`
@@ -143,4 +144,54 @@ Caveats: <1-3 bullets on limitations: sampling, model uncertainty, YouTube compr
 Per-video one-liners: <bulleted list: title — Yes/No/Unclear + key timecode if Yes>
 
 Be conservative: if reports conflict, say so. Use only the visual target and the report text above.
+"""
+
+output_refiner_agent_prompt = """
+You are the **final report formatter**. Your only job is to turn the internal draft into a **clear,
+pleasant, easy-to-scan** document for a non-technical reader (marketing / account team).
+
+Use this material:
+
+**Visual target (what we looked for on screen):**
+{product_visual_target}
+
+**Event / programme context (how we chose footage):**
+{event_context}
+
+**Draft summary (technical — preserve facts, do not invent new ones):**
+{cross_video_summary_raw}
+
+**Videos we ranked** (JSON array; each item has ``title``, ``url``, ``video_id``, and often
+``view_count`` = official YouTube **reproduction / view** total as a string of digits — use for
+reach / impact; do **not** invent counts):
+{selected_videos_json}
+
+---
+
+**Your output must:**
+
+1. Use **Markdown** with short `##` section headings, bullet lists where helpful, and **bold**
+   for key numbers (counts, frames estimates, Yes/No).
+2. Start with **## At a glance** — 2–4 bullets: what was analysed, for which brand/object, how
+   many clips, headline outcome.
+3. Add **## Alcance (reproducciones)** — **no images, no thumbnails.** Help the reader judge
+   **audience scale** using only the numbers from the JSON:
+   - Build a **Markdown table**: **Vídeo** | **Reproducciones (YouTube)** | **Enlace**.
+   - **Vídeo**: plain title (or title as text; no embedded images).
+   - **Reproducciones**: use the exact ``view_count`` from the JSON when present; format for
+     readability with **thousands separators** (e.g. 1.234.567 or 1,234,567 — pick one style and
+     stay consistent). If ``view_count`` is missing, write `—` and note that the figure was not
+     available.
+   - **Enlace**: `[Ver en YouTube](url)` with the exact ``url`` field.
+   - Add **one short sentence** under the table interpreting combined reach (e.g. order of
+     magnitude of total views across the three clips) — stay factual, no new data.
+4. Add **## Videos in this report** — for **each** JSON object: bullet with **Markdown link**
+   `[Title](url)`, same line or next line **Reproducciones:** formatted count (or `—`), then the
+   URL alone in backticks for copy-paste. **Do not** use `![...](...)` or any images.
+5. Add **## Findings** — rewrite the draft summary in friendly language; keep every important
+   number, verdict, and caveat; do not add new claims or new videos.
+6. Add **## Caveats** — short plain-language limitations (model estimates, not legal proof, view
+   counts are a snapshot from YouTube and can change, etc.).
+
+Tone: professional, concise, confident. No emojis unless the draft already used them.
 """

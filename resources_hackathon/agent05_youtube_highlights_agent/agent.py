@@ -5,7 +5,9 @@ Pipeline (SequentialAgent ``root_agent``):
   2. ``youtube_search_agent`` — Sees **only** ``{event_context}``; calls ``youtube_search``.
   3. ``rank_agent`` — Sees **only** ``{event_context}`` + search results; outputs top 3.
   4. ``parallel_placement_audits`` — Multimodal slots see **only** ``{product_visual_target}``.
-  5. ``cross_video_synthesizer`` — Sees **only** ``{product_visual_target}`` + segment reports.
+  5. ``cross_video_synthesizer`` — Sees **only** ``{product_visual_target}`` + segment reports;
+     stores draft in ``cross_video_summary_raw``.
+  6. ``output_refiner`` — User-facing Markdown with links and YouTube view counts (no images).
 
 Session state keys (main ones):
   ``event_context`` — Event/programme text for search + rank (from splitter).
@@ -14,8 +16,11 @@ Session state keys (main ones):
   ``user_youtube_query`` — Query string passed to the YouTube search tool.
   ``youtube_search_results_json`` — JSON list of search hits for ranking.
   ``ranked_videos`` — Structured output from rank agent.
-  ``selected_videos`` — List of dicts ``{video_id, title, url}`` for vision slots.
+  ``selected_videos`` — List of dicts ``{video_id, title, url, view_count?}`` for vision slots
+  and the refiner (view counts merged from search results when available).
   ``placement_audit_segment_{0,1,2}`` — Per-slot audit text for the synthesizer.
+  ``cross_video_summary_raw`` — Draft text from the synthesizer (input to refiner).
+  ``selected_videos_json`` — JSON string of ranked videos for the refiner (links section).
 """
 
 import json
@@ -36,6 +41,7 @@ from pydantic import BaseModel, Field
 
 from .prompt import (
     multimodal_agent_prompt,
+    output_refiner_agent_prompt,
     rank_agent_prompt,
     split_brief_agent_prompt,
     synthesizer_agent_prompt,
@@ -229,6 +235,21 @@ def search_tool_output_callback(
 # ---------------------------------------------------------------------------
 
 
+def _view_count_for_video_id(search_results_json: str, video_id: str) -> Optional[str]:
+    """Return ``view_count`` from cached search JSON for a given ``video_id``."""
+    try:
+        items = json.loads(search_results_json)
+    except Exception:
+        return None
+    if not isinstance(items, list):
+        return None
+    for it in items:
+        if isinstance(it, dict) and it.get("video_id") == video_id:
+            vc = it.get("view_count")
+            return str(vc) if vc else None
+    return None
+
+
 def rank_before_model_callback(
     callback_context: CallbackContext, llm_request: LlmRequest
 ) -> Optional[LlmResponse]:
@@ -288,14 +309,19 @@ def rank_output_callback(
             except Exception:
                 ranked = None
     if ranked and ranked.videos:
-        callback_context.state["selected_videos"] = [
-            {
+        search_json = callback_context.state.get("youtube_search_results_json") or "[]"
+        enriched: list[dict[str, str]] = []
+        for v in ranked.videos[:3]:
+            row: dict[str, str] = {
                 "video_id": v.video_id,
                 "title": v.title,
                 "url": v.url,
             }
-            for v in ranked.videos[:3]
-        ]
+            views = _view_count_for_video_id(search_json, v.video_id)
+            if views:
+                row["view_count"] = views
+            enriched.append(row)
+        callback_context.state["selected_videos"] = enriched
     else:
         callback_context.state["selected_videos"] = []
     return None
@@ -428,6 +454,31 @@ def synthesizer_before_model_callback(
     return None
 
 
+def refiner_before_model_callback(
+    callback_context: CallbackContext, llm_request: LlmRequest
+) -> Optional[LlmResponse]:
+    """Prepare JSON and defaults for the final Markdown formatter prompt.
+
+    Serializes ``selected_videos`` so the refiner can render Markdown links with exact URLs.
+    Ensures ``cross_video_summary_raw`` exists after the synthesizer step (via ``output_key``).
+
+    Args:
+        callback_context: Session state to read/write.
+        llm_request: Unused; ADK signature compatibility.
+
+    Returns:
+        ``None`` so the refiner LLM runs.
+    """
+    vids = callback_context.state.get("selected_videos") or []
+    callback_context.state["selected_videos_json"] = json.dumps(
+        vids, ensure_ascii=False, indent=2
+    )
+    callback_context.state.setdefault("cross_video_summary_raw", "")
+    callback_context.state.setdefault("event_context", "")
+    callback_context.state.setdefault("product_visual_target", "")
+    return None
+
+
 def _make_multimodal_auditor(slot_index: int) -> LlmAgent:
     """Construct one parallel ``LlmAgent`` that audits a single ranked video.
 
@@ -538,13 +589,25 @@ synthesizer_agent = LlmAgent(
     ),
     instruction=synthesizer_agent_prompt,
     before_model_callback=synthesizer_before_model_callback,
+    output_key="cross_video_summary_raw",
+)
+
+output_refiner_agent = LlmAgent(
+    name="output_refiner",
+    model=_gemini,
+    description=(
+        "Turns the technical cross-video summary into user-friendly Markdown with headings, "
+        "bullets, and clickable links for every ranked video."
+    ),
+    instruction=output_refiner_agent_prompt,
+    before_model_callback=refiner_before_model_callback,
 )
 
 root_agent = SequentialAgent(
     name="youtube_highlights_root",
     description=(
-        "Split user brief into event vs product; search/rank on event only; parallel multimodal "
-        "and synthesizer use the product string only—Vertex AI / Gemini Enterprise ready."
+        "Split event vs product; search/rank on event; multimodal + synthesizer on product; "
+        "final Markdown report with video links—Vertex AI / Gemini Enterprise ready."
     ),
     sub_agents=[
         split_brief_agent,
@@ -552,6 +615,7 @@ root_agent = SequentialAgent(
         rank_agent,
         _parallel_audits,
         synthesizer_agent,
+        output_refiner_agent,
     ],
 )
 
