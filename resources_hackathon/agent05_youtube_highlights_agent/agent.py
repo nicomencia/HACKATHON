@@ -9,21 +9,17 @@ Pipeline (SequentialAgent ``root_agent``):
      stores draft in ``cross_video_summary_raw``.
   6. ``output_refiner`` — User-facing Markdown with links and YouTube view counts (no images).
 
-Intermediate ``LlmAgent`` steps use ``after_model_callback`` (and explicit state writes) so only
-the refiner's text is shown in Gemini Enterprise / ADK chat; structured and audit payloads still
-flow through ``session.state``.
-
 Session state keys (main ones):
   ``event_context`` — Event/programme text for search + rank (from splitter).
   ``product_visual_target`` — Brand/object text for multimodal + synthesizer (from splitter).
-  ``audit_brief_split`` — Raw structured splitter output (set in ``after_model_callback``).
+  ``audit_brief_split`` — Raw structured output of the splitter (optional debug).
   ``user_youtube_query`` — Query string passed to the YouTube search tool.
   ``youtube_search_results_json`` — JSON list of search hits for ranking.
-  ``ranked_videos`` — Structured rank output (set in ``after_model_callback``).
+  ``ranked_videos`` — Structured output from rank agent.
   ``selected_videos`` — List of dicts ``{video_id, title, url, view_count?}`` for vision slots
   and the refiner (view counts merged from search results when available).
-  ``placement_audit_segment_{0,1,2}`` — Per-slot audit text (callbacks; not via ``output_key``).
-  ``cross_video_summary_raw`` — Draft from the synthesizer (callback; input to refiner).
+  ``placement_audit_segment_{0,1,2}`` — Per-slot audit text for the synthesizer.
+  ``cross_video_summary_raw`` — Draft text from the synthesizer (input to refiner).
   ``selected_videos_json`` — JSON string of ranked videos for the refiner (links section).
 """
 
@@ -126,38 +122,6 @@ def _tool_result_payload(tool_response: Any) -> Any:
     return tool_response
 
 
-def _response_has_function_call(llm_response: LlmResponse) -> bool:
-    """True when the model turn includes a tool/function call (must not be replaced)."""
-    if not llm_response.content or not llm_response.content.parts:
-        return False
-    for part in llm_response.content.parts:
-        if getattr(part, "function_call", None) is not None:
-            return True
-    return False
-
-
-def _silent_user_facing_llm_response(llm_response: LlmResponse) -> LlmResponse:
-    """Empty model text for chat UI; preserves streaming flags from the original turn."""
-    return LlmResponse(
-        content=types.Content(
-            role="model",
-            parts=[types.Part(text="")],
-        ),
-        partial=llm_response.partial,
-        turn_complete=llm_response.turn_complete,
-    )
-
-
-def suppress_user_visible_after_model_callback(
-    callback_context: CallbackContext, llm_response: LlmResponse
-) -> Optional[LlmResponse]:
-    """Replace non-tool model text with an empty message so only downstream agents print."""
-    _ = callback_context
-    if _response_has_function_call(llm_response):
-        return None
-    return _silent_user_facing_llm_response(llm_response)
-
-
 def _llm_response_text(llm_response: LlmResponse) -> str:
     """Extract all plain-text segments from a model response.
 
@@ -194,7 +158,7 @@ def split_brief_after_model_callback(
 
     Args:
         callback_context: Session state to update.
-        llm_response: Splitter model response (raw text or structured).
+        llm_response: Splitter model response (parsed if ``output_key`` not yet applied).
 
     Returns:
         ``None`` to keep the splitter's visible response unchanged.
@@ -221,7 +185,6 @@ def split_brief_after_model_callback(
     if parsed:
         callback_context.state["event_context"] = parsed.event_context.strip()
         callback_context.state["product_visual_target"] = parsed.product_visual_target.strip()
-        callback_context.state["audit_brief_split"] = parsed
     else:
         callback_context.state.setdefault("event_context", "")
         callback_context.state.setdefault("product_visual_target", "")
@@ -316,7 +279,7 @@ def rank_output_callback(
 
     Downstream parallel auditors read ``selected_videos[0..2]``. Parsing tries, in order:
     JSON from ``llm_response`` text, then ``state[\"ranked_videos\"]`` as ``RankedVideos`` or
-    dict (may already exist in ``state[\"ranked_videos\"]``).
+    dict (ADK may have already stored ``output_key``).
 
     Args:
         callback_context: ADK callback context; writes ``selected_videos`` (list of dicts).
@@ -359,7 +322,6 @@ def rank_output_callback(
                 row["view_count"] = views
             enriched.append(row)
         callback_context.state["selected_videos"] = enriched
-        callback_context.state["ranked_videos"] = ranked
     else:
         callback_context.state["selected_videos"] = []
     return None
@@ -422,35 +384,37 @@ def _make_vision_before_model(slot_index: int):
         callback_context.state.setdefault("product_visual_target", "")
         vids = callback_context.state.get("selected_videos") or []
         if slot_index >= len(vids):
-            segment = (
-                f"Per-Video Visual Placement Audit:\n"
-                f"Video slot: {slot_index + 1} of 3\n"
-                "Skipped: no video assigned to this slot "
-                "(fewer than three videos were ranked).\n"
-                "Brand visible in this video: N/A"
-            )
-            callback_context.state[f"placement_audit_segment_{slot_index}"] = segment
             return LlmResponse(
                 content=types.Content(
                     role="model",
-                    parts=[types.Part(text="")],
-                ),
-                turn_complete=True,
+                    parts=[
+                        types.Part(
+                            text=(
+                                f"Per-Video Visual Placement Audit:\n"
+                                f"Video slot: {slot_index + 1} of 3\n"
+                                "Skipped: no video assigned to this slot "
+                                "(fewer than three videos were ranked).\n"
+                                "Brand visible in this video: N/A"
+                            )
+                        )
+                    ],
+                )
             )
         video = vids[slot_index]
         if not isinstance(video, dict) or not video.get("url"):
-            segment = (
-                f"Per-Video Visual Placement Audit:\n"
-                f"Video slot: {slot_index + 1} of 3\n"
-                "Skipped: invalid video entry in state."
-            )
-            callback_context.state[f"placement_audit_segment_{slot_index}"] = segment
             return LlmResponse(
                 content=types.Content(
                     role="model",
-                    parts=[types.Part(text="")],
-                ),
-                turn_complete=True,
+                    parts=[
+                        types.Part(
+                            text=(
+                                f"Per-Video Visual Placement Audit:\n"
+                                f"Video slot: {slot_index + 1} of 3\n"
+                                "Skipped: invalid video entry in state."
+                            )
+                        )
+                    ],
+                )
             )
         # Append a synthetic user turn with the video so this slot's LLM call is multimodal.
         parts = build_llm_parts(video)
@@ -471,7 +435,7 @@ def synthesizer_before_model_callback(
     """Ensure per-slot audit keys exist before the synthesizer model runs.
 
     The synthesizer prompt references ``placement_audit_segment_0`` … ``_2``. Slots that
-    short-circuited in ``before_model`` may not have written segment keys yet. ``setdefault``
+    short-circuited in ``before_model`` may never have written ``output_key``. ``setdefault``
     fills placeholders without overwriting segments produced by real multimodal runs.
 
     Args:
@@ -490,37 +454,13 @@ def synthesizer_before_model_callback(
     return None
 
 
-def synthesizer_save_summary_after_model_callback(
-    callback_context: CallbackContext, llm_response: LlmResponse
-) -> Optional[LlmResponse]:
-    """Persist synthesizer draft to state; visible text is stripped by a later callback."""
-    text = _llm_response_text(llm_response)
-    if text.strip():
-        callback_context.state["cross_video_summary_raw"] = text
-    return None
-
-
-def _make_save_placement_segment_after_model(slot_index: int):
-    """Persist one parallel multimodal audit to state before the silent-output callback."""
-
-    def save_placement_segment_after_model(
-        callback_context: CallbackContext, llm_response: LlmResponse
-    ) -> Optional[LlmResponse]:
-        text = _llm_response_text(llm_response)
-        if text.strip():
-            callback_context.state[f"placement_audit_segment_{slot_index}"] = text
-        return None
-
-    return save_placement_segment_after_model
-
-
 def refiner_before_model_callback(
     callback_context: CallbackContext, llm_request: LlmRequest
 ) -> Optional[LlmResponse]:
     """Prepare JSON and defaults for the final Markdown formatter prompt.
 
     Serializes ``selected_videos`` so the refiner can render Markdown links with exact URLs.
-    Ensures ``cross_video_summary_raw`` exists after the synthesizer step (written in callback).
+    Ensures ``cross_video_summary_raw`` exists after the synthesizer step (via ``output_key``).
 
     Args:
         callback_context: Session state to read/write.
@@ -544,9 +484,8 @@ def _make_multimodal_auditor(slot_index: int) -> LlmAgent:
 
     Reuses :data:`multimodal_agent_prompt` but replaces the ``__SLOT__`` marker with
     ``slot_index + 1`` so each report header shows \"1 of 3\", \"2 of 3\", or \"3 of 3\".
-    Each agent writes its final text to ``placement_audit_segment_{slot_index}`` in session
-    state (via ``after_model_callback`` and short-circuit handling in ``before_model``) for the
-    synthesizer.
+    Each agent writes its final text to ``placement_audit_segment_{slot_index}`` via
+    ``output_key`` for the synthesizer.
 
     Args:
         slot_index: ``0``, ``1``, or ``2`` selecting ``selected_videos[slot_index]``.
@@ -566,10 +505,7 @@ def _make_multimodal_auditor(slot_index: int) -> LlmAgent:
         ),
         instruction=instruction,
         before_model_callback=_make_vision_before_model(slot_index),
-        after_model_callback=[
-            _make_save_placement_segment_after_model(slot_index),
-            suppress_user_visible_after_model_callback,
-        ],
+        output_key=f"placement_audit_segment_{slot_index}",
     )
 
 
@@ -600,10 +536,8 @@ split_brief_agent = LlmAgent(
     ),
     instruction=split_brief_agent_prompt,
     output_schema=AuditBriefSplit,
-    after_model_callback=[
-        split_brief_after_model_callback,
-        suppress_user_visible_after_model_callback,
-    ],
+    output_key="audit_brief_split",
+    after_model_callback=split_brief_after_model_callback,
     disallow_transfer_to_peers=True,
 )
 
@@ -617,7 +551,6 @@ youtube_search_agent = LlmAgent(
     instruction=youtube_search_agent_prompt,
     tools=[youtube_search],
     after_tool_callback=search_tool_output_callback,
-    after_model_callback=suppress_user_visible_after_model_callback,
 )
 
 rank_agent = LlmAgent(
@@ -629,11 +562,9 @@ rank_agent = LlmAgent(
     ),
     instruction=rank_agent_prompt,
     output_schema=RankedVideos,
+    output_key="ranked_videos",
     before_model_callback=rank_before_model_callback,
-    after_model_callback=[
-        rank_output_callback,
-        suppress_user_visible_after_model_callback,
-    ],
+    after_model_callback=rank_output_callback,
     disallow_transfer_to_peers=True,
 )
 
@@ -658,10 +589,7 @@ synthesizer_agent = LlmAgent(
     ),
     instruction=synthesizer_agent_prompt,
     before_model_callback=synthesizer_before_model_callback,
-    after_model_callback=[
-        synthesizer_save_summary_after_model_callback,
-        suppress_user_visible_after_model_callback,
-    ],
+    output_key="cross_video_summary_raw",
 )
 
 output_refiner_agent = LlmAgent(
