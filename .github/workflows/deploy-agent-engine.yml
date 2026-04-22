@@ -32,16 +32,14 @@ jobs:
 
     env:
       # ---- GCP target ----------------------------------------------------
-      GCP_PROJECT_ID: qwiklabs-gcp-01-10185911da63
-      GCP_PROJECT_NUMBER: "40727297000"
+      GCP_PROJECT_ID: sandbox-data-461011
+      GCP_PROJECT_NUMBER: "513374161450"
       GCP_REGION: us-central1
-      AGENT_DISPLAY_NAME: resources-hackathon
-      # The reasoning engine that this workflow is *pinned* to. The deploy
-      # script matches existing engines by (region, display_name) and
-      # updates the matching one in place. The post-deploy assertion below
-      # fails the run if a new engine ever gets created instead.
-      EXPECTED_AGENT_ENGINE_ID: "1879364988787752960"
-      EXPECTED_AGENT_ENGINE_RESOURCE: projects/40727297000/locations/us-central1/reasoningEngines/1879364988787752960
+      AGENT_DISPLAY_NAME: product_placement_analyzer
+      # After the first successful deploy, pin the engine ID here so CI
+      # detects drift. Leave blank for the initial deployment.
+      EXPECTED_AGENT_ENGINE_ID: ""
+      EXPECTED_AGENT_ENGINE_RESOURCE: ""
       # NOTE: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION and
       # GOOGLE_GENAI_USE_VERTEXAI are *reserved* by Vertex AI Agent Engine
       # and injected automatically into the runtime, so they must NOT be
@@ -102,6 +100,11 @@ jobs:
         run: |
           ACTUAL=$(python -c "import json; print(json.load(open('deployment_metadata.json'))['remote_agent_engine_id'])")
           echo "Deployed to: ${ACTUAL}"
+          if [ -z "${EXPECTED_AGENT_ENGINE_RESOURCE}" ]; then
+            echo "⚠️  No pinned engine yet (first deploy). Skipping assertion."
+            echo "Pin this value in the workflow after verifying: ${ACTUAL}"
+            exit 0
+          fi
           echo "Expected:    ${EXPECTED_AGENT_ENGINE_RESOURCE}"
           if [ "${ACTUAL}" != "${EXPECTED_AGENT_ENGINE_RESOURCE}" ]; then
             echo "::error::Deployment targeted the wrong reasoning engine."
