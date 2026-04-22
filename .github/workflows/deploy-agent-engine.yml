@@ -38,8 +38,8 @@ jobs:
       AGENT_DISPLAY_NAME: product_placement_analyzer
       # After the first successful deploy, pin the engine ID here so CI
       # detects drift. Leave blank for the initial deployment.
-      EXPECTED_AGENT_ENGINE_ID: ""
-      EXPECTED_AGENT_ENGINE_RESOURCE: ""
+      EXPECTED_AGENT_ENGINE_ID: "4171521277258891264"
+      EXPECTED_AGENT_ENGINE_RESOURCE: projects/513374161450/locations/us-central1/reasoningEngines/4171521277258891264
       # NOTE: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION and
       # GOOGLE_GENAI_USE_VERTEXAI are *reserved* by Vertex AI Agent Engine
       # and injected automatically into the runtime, so they must NOT be
