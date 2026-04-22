@@ -25,17 +25,20 @@ Session state keys (main ones):
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncGenerator, Dict, List, Optional
 
 import google.auth
 from dotenv import load_dotenv
 from google.adk.apps import App
-from google.adk.agents import LlmAgent, ParallelAgent, SequentialAgent
+from google.adk.agents import BaseAgent, LlmAgent, ParallelAgent, SequentialAgent
 from google.adk.agents.callback_context import CallbackContext
+from google.adk.agents.invocation_context import InvocationContext
+from google.adk.events import Event
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.tool_context import ToolContext
+from google.adk.utils.context_utils import Aclosing
 from google.genai import types
 from pydantic import BaseModel, Field
 
@@ -603,18 +606,126 @@ output_refiner_agent = LlmAgent(
     before_model_callback=refiner_before_model_callback,
 )
 
+
+# ---------------------------------------------------------------------------
+# Custom Agents for Status Messages and Silence
+# ---------------------------------------------------------------------------
+
+
+class ActionMessageAgent(BaseAgent):
+    """Agent that just yields a status message (rendered from session.state)."""
+
+    template: str
+
+    async def _run_async_impl(
+        self, ctx: InvocationContext
+    ) -> AsyncGenerator[Event, None]:
+        # Handle cases where product_visual_target might not be in state yet (e.g. before splitter runs)
+        state_for_formatting = ctx.session.state.copy()
+        state_for_formatting.setdefault("product_visual_target", "product")
+        
+        try:
+            message = self.template.format(**state_for_formatting)
+        except Exception:
+            message = self.template
+            
+        yield Event(
+            invocation_id=ctx.invocation_id,
+            author=self.name,
+            branch=ctx.branch,
+            # Use thought=True to signal that this is an intermediate progress message
+            # and should be displayed immediately by most ADK-compatible UIs.
+            content=types.Content(parts=[types.Part(text=message, thought=True)]),
+        )
+
+
+class SilentAgent(BaseAgent):
+    """Agent that runs an inner agent but suppresses its events from the end-user.
+    Internal state and history are updated so subsequent agents remain functional.
+    """
+
+    inner_agent: BaseAgent
+
+    async def _run_async_impl(
+        self, ctx: InvocationContext
+    ) -> AsyncGenerator[Event, None]:
+        async with Aclosing(self.inner_agent.run_async(ctx)) as agen:
+            async for event in agen:
+                # 1. Record non-partial events to session history so context is preserved.
+                if event.partial is not True:
+                    await ctx.session_service.append_event(
+                        session=ctx.session, event=event
+                    )
+                # 2. Apply side-effects (state deltas) to the session state manually.
+                # This is CRITICAL for SilentAgent to properly update variables like 'selected_videos'.
+                if event.actions and event.actions.state_delta:
+                    ctx.session.state.update(event.actions.state_delta)
+                
+                # 3. Special handling for output_key of LlmAgent if it has one.
+                # If the inner agent is an LlmAgent and has an output_key,
+                # the Runner usually handles the state update in __maybe_save_output_to_state.
+                # Since we are bypassing the Runner's loop for these events, we do it here.
+                if (
+                    isinstance(self.inner_agent, LlmAgent) 
+                    and self.inner_agent.output_key 
+                    and event.is_final_response()
+                    and event.content
+                    and event.content.parts
+                ):
+                    result = "".join(
+                        part.text
+                        for part in event.content.parts
+                        if part.text and not part.thought
+                    )
+                    if result.strip():
+                        if self.inner_agent.output_schema:
+                            try:
+                                result = self.inner_agent.output_schema.model_validate_json(result).model_dump(
+                                    exclude_none=True
+                                )
+                            except Exception:
+                                pass # Fallback to raw string if validation fails
+                        ctx.session.state[self.inner_agent.output_key] = result
+
+        # Ensure this is an async generator even if it yields nothing
+        if False:
+            yield
+
+
+# ---------------------------------------------------------------------------
+# Root Agent
+# ---------------------------------------------------------------------------
+
+def root_before_agent_callback(callback_context: CallbackContext):
+    """Ensure all expected prompt variables exist in state to avoid KeyErrors.
+    ADK processes instructions (where injection happens) before before_model_callback.
+    """
+    callback_context.state.setdefault("selected_videos_json", "[]")
+    callback_context.state.setdefault("product_visual_target", "product")
+    callback_context.state.setdefault("event_context", "")
+    callback_context.state.setdefault("cross_video_summary_raw", "")
+
+
 root_agent = SequentialAgent(
     name="youtube_highlights_root",
     description=(
         "Split event vs product; search/rank on event; multimodal + synthesizer on product; "
         "final Markdown report with video links—Vertex AI / Gemini Enterprise ready."
     ),
+    before_agent_callback=root_before_agent_callback,
     sub_agents=[
-        split_brief_agent,
-        youtube_search_agent,
-        rank_agent,
-        _parallel_audits,
-        synthesizer_agent,
+        SilentAgent(name="silent_splitter", inner_agent=split_brief_agent),
+        ActionMessageAgent(
+            name="status_searching", template="Looking for YouTube videos..."
+        ),
+        SilentAgent(name="silent_search", inner_agent=youtube_search_agent),
+        SilentAgent(name="silent_rank", inner_agent=rank_agent),
+        ActionMessageAgent(
+            name="status_analyzing",
+            template="Analyzing {product_visual_target} appearances in the videos...",
+        ),
+        SilentAgent(name="silent_audit", inner_agent=_parallel_audits),
+        SilentAgent(name="silent_synth", inner_agent=synthesizer_agent),
         output_refiner_agent,
     ],
 )
