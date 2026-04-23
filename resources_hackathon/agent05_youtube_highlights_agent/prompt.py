@@ -106,7 +106,7 @@ Confidence: <1-10>/10
 Brand visible in this video: <Yes / No / Unclear>
 Estimated distinct on-screen segments: <integer ≥ 0; your best estimate of how many separate times the brand/logo clearly appears>
 Estimated total on-screen time: <e.g. "12 seconds" or "1 min"; if unknown say "Unable to estimate">
-Estimated screen time percentage: <percentage of total video duration; e.g. "0.5%" or "2%">
+Estimated screen time percentage: <percentage of total video duration; compute as (your estimated on-screen seconds / ground-truth total seconds provided in the user turn) * 100, rounded to 1 decimal; e.g. "0.5%" or "2.0%". If the ground-truth duration is not provided, fall back to your best visual estimate and append " (estimated)">
 Estimated contributing frames (approximate): <integer ≥ 0; assume ~24–30 fps when converting from your time estimate, and state clearly this is an **approximation** from video understanding, not a decoded frame count>
 Explanation: <2-6 sentences: where in frame, clarity, and caveats>
 

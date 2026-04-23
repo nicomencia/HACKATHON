@@ -253,6 +253,22 @@ def _view_count_for_video_id(search_results_json: str, video_id: str) -> Optiona
     return None
 
 
+def _search_row_for_video_id(
+    search_results_json: str, video_id: str
+) -> Optional[dict]:
+    """Return the full cached search-result row for ``video_id`` (or None)."""
+    try:
+        items = json.loads(search_results_json)
+    except Exception:
+        return None
+    if not isinstance(items, list):
+        return None
+    for it in items:
+        if isinstance(it, dict) and it.get("video_id") == video_id:
+            return it
+    return None
+
+
 def rank_before_model_callback(
     callback_context: CallbackContext, llm_request: LlmRequest
 ) -> Optional[LlmResponse]:
@@ -320,9 +336,16 @@ def rank_output_callback(
                 "title": v.title,
                 "url": v.url,
             }
-            views = _view_count_for_video_id(search_json, v.video_id)
+            cached = _search_row_for_video_id(search_json, v.video_id) or {}
+            views = cached.get("view_count")
             if views:
-                row["view_count"] = views
+                row["view_count"] = str(views)
+            dur_secs = cached.get("duration_seconds")
+            if dur_secs:
+                row["duration_seconds"] = str(dur_secs)
+            dur_str = cached.get("duration_str")
+            if dur_str:
+                row["duration_str"] = str(dur_str)
             enriched.append(row)
         callback_context.state["selected_videos"] = enriched
     else:
@@ -340,19 +363,37 @@ def build_llm_parts(video: dict[str, str]) -> list[types.Part]:
 
     Args:
         video: Must include keys ``title`` and ``url`` (watch URL). ``video_id`` is optional
-            here because only ``url`` is sent as ``FileData``.
+            here because only ``url`` is sent as ``FileData``. Optional ``duration_seconds``
+            and ``duration_str`` are surfaced to the model as ground-truth video length so
+            screen-time percentages are computed against the real denominator.
 
     Returns:
-        Three parts: human-readable title, URL text, and ``file_data`` with the same URL
-        so the model can consume the linked video.
+        Parts: human-readable title, URL text, optional duration line, and ``file_data``
+        with the same URL so the model can consume the linked video.
     """
-    return [
+    parts: list[types.Part] = [
         types.Part(text=f'Video: {video["title"]}'),
         types.Part(text=f'url: {video["url"]}'),
+    ]
+    dur_secs = video.get("duration_seconds")
+    dur_str = video.get("duration_str")
+    if dur_secs and dur_str:
+        parts.append(
+            types.Part(
+                text=(
+                    f"Ground-truth video duration (from YouTube API): "
+                    f"{dur_str} ({dur_secs} seconds total). "
+                    f"Use this exact value as the denominator when computing "
+                    f"'Estimated screen time percentage'."
+                )
+            )
+        )
+    parts.append(
         types.Part(
             file_data=types.FileData(file_uri=video["url"], mime_type="video/*"),
-        ),
-    ]
+        )
+    )
+    return parts
 
 
 def _make_vision_before_model(slot_index: int):
