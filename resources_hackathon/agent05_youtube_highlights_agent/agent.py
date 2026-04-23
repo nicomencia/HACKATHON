@@ -526,6 +526,11 @@ os.environ.setdefault("GOOGLE_GENAI_USE_VERTEXAI", "True")
 _gemini = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 _gemini_video = os.getenv("GEMINI_MULTIMODAL_MODEL", "gemini-2.5-pro")
 
+# BigQuery sink for session results (best-effort; failures are logged, never raised).
+_BQ_PROJECT = os.getenv("BQ_PROJECT", project_id)
+_BQ_DATASET = os.getenv("BQ_DATASET", "hackathon_gemini_enterprise")
+_BQ_TABLE = os.getenv("BQ_TABLE", "search_results")
+
 # ---------------------------------------------------------------------------
 # Agent graph
 # ---------------------------------------------------------------------------
@@ -604,6 +609,7 @@ output_refiner_agent = LlmAgent(
     ),
     instruction=output_refiner_agent_prompt,
     before_model_callback=refiner_before_model_callback,
+    output_key="final_report_md",
 )
 
 
@@ -706,6 +712,62 @@ def root_before_agent_callback(callback_context: CallbackContext):
     callback_context.state.setdefault("cross_video_summary_raw", "")
 
 
+def _extract_user_brief(callback_context: CallbackContext) -> str:
+    """Best-effort extraction of the latest user message text from session events."""
+    try:
+        events = getattr(callback_context._invocation_context.session, "events", []) or []
+        for ev in reversed(events):
+            content = getattr(ev, "content", None)
+            if not content or getattr(content, "role", None) != "user":
+                continue
+            parts = getattr(content, "parts", None) or []
+            text = "".join(getattr(p, "text", "") or "" for p in parts).strip()
+            if text:
+                return text
+    except Exception:
+        pass
+    return ""
+
+
+def root_after_agent_callback(callback_context: CallbackContext):
+    """Persist this session's audit summary to BigQuery (best-effort).
+
+    Streams one row into ``{BQ_PROJECT}.{BQ_DATASET}.{BQ_TABLE}`` with the brief,
+    splitter outputs, search query, ranked videos JSON, and final Markdown report.
+    Any error is logged and swallowed so it never breaks the user-visible response.
+    """
+    import logging
+    from datetime import datetime, timezone
+
+    log = logging.getLogger(__name__)
+    try:
+        from google.cloud import bigquery  # type: ignore
+    except Exception as e:
+        log.warning("BigQuery client unavailable; skipping session log: %s", e)
+        return
+
+    state = callback_context.state
+    selected_videos = state.get("selected_videos") or []
+    row = {
+        "session_id": str(callback_context._invocation_context.session.id),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "user_brief": _extract_user_brief(callback_context),
+        "event_context": state.get("event_context") or "",
+        "product_target": state.get("product_visual_target") or "",
+        "youtube_query": state.get("user_youtube_query") or "",
+        "selected_videos": json.dumps(selected_videos, ensure_ascii=False),
+        "final_report_md": state.get("final_report_md") or "",
+    }
+    try:
+        client = bigquery.Client(project=_BQ_PROJECT)
+        table_ref = f"{_BQ_PROJECT}.{_BQ_DATASET}.{_BQ_TABLE}"
+        errors = client.insert_rows_json(table_ref, [row])
+        if errors:
+            log.warning("BigQuery insert returned errors: %s", errors)
+    except Exception as e:
+        log.warning("Failed to write session to BigQuery: %s", e)
+
+
 root_agent = SequentialAgent(
     name="youtube_highlights_root",
     description=(
@@ -713,6 +775,7 @@ root_agent = SequentialAgent(
         "final Markdown report with video links—Vertex AI / Gemini Enterprise ready."
     ),
     before_agent_callback=root_before_agent_callback,
+    after_agent_callback=root_after_agent_callback,
     sub_agents=[
         ActionMessageAgent(
             name="status_understanding",
