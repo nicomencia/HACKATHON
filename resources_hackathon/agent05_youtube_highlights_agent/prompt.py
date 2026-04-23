@@ -223,7 +223,11 @@ surface it verbatim so the reader sees the agent's reasoning):
    the draft summary:
    - Build a **Markdown table** with these columns in this exact order:
      **Video** | **Length** | **Views** | **Brand exposure** | **Confidence**.
-   - **Video**: plain title (or title as text; no embedded images).
+   - **Cell-content sanitization (mandatory):** before placing any value in a table cell,
+     replace every pipe character `|` with a hyphen `-`, and collapse any newlines to a
+     single space. This prevents titles like *"My Channel | Highlights"* from breaking
+     the table layout. Apply this to every column, especially the **Video** title.
+   - **Video**: plain title (or title as text; no embedded images), pipe-sanitized as above.
    - **Length**: use the exact ``duration_str`` from the JSON when present (e.g. `2:14`).
      If missing, write `—`.
    - **Views**: use ``view_count`` from the JSON; format **abbreviated** with one decimal
