@@ -120,17 +120,10 @@ Rules:
 
 synthesizer_agent_prompt = """
 You are the **lead analyst** for a multi-video visibility audit. You receive **only** the visual
-target label, the three per-video reports, and the ranked-video metadata — **not** the original
-full user prompt.
+target label and the three per-video reports — **not** the original full user prompt.
 
 **Visual target (what was searched for on screen):**
 {product_visual_target}
-
-**Ranked videos metadata** (JSON array; each item often has ``duration_seconds`` (string of
-digits, ground-truth video length from YouTube) and ``view_count`` (string of digits, public
-view total). Use these for the Sighting Density and Reach components of the index below.
-If an item is missing these fields, treat its contribution as zero rather than n/a):
-{selected_videos_json}
 
 Below are **up to three** independent per-video audit reports (some slots may be skipped or empty):
 
@@ -168,29 +161,16 @@ Finally, append a **Brand Visibility Index** block computed from the per-video n
 Brand Visibility Index: <X.X>/10 — <band label>
   Components:
    - Screen-time score (0-10): average per-video screen-time %, capped so 10% maps to 10
-     (e.g. average of 4.6%, 9.2%, 0% → 4.6 → score 4.6).
-   - Sighting density score (0-10): compute total_sightings = sum of every video's
-     'Estimated distinct on-screen segments' value; total_minutes = sum of every video's
-     ``duration_seconds`` from the JSON above divided by 60. If total_minutes > 0,
-     density = total_sightings / total_minutes; score = min(10, density * 2)
-     (i.e. 5 sightings per minute maps to 10). If total_minutes is 0 because no JSON
-     duration was provided, set this score to 0 and note it in the index explanation.
+   - Sighting density score (0-10): total sightings across all clips divided by total minutes of video, capped so 5/min maps to 10
    - Confidence score (0-10): straight average of per-video Confidence X/10 values
-     (skip slots whose report says "Skipped" or N/A).
-   - Reach score (0-10): sum every video's ``view_count`` from the JSON above into
-     total_views (treat missing values as 0). If total_views >= 1 then
-     score = max(0, min(10, (log10(total_views) - 4) * 2))
-     (i.e. 10⁴ = 10k views → 0, 10⁹ = 1B views → 10, linear in log space). If total_views
-     is 0, set this score to 0.
-  Index formula: **always** use 0.40 * screen_time + 0.20 * sighting_density + 0.20 *
-  confidence + 0.20 * reach. Do not redistribute weights — missing components contribute
-  their 0 score. Show the four component scores on their own indented lines (with one
-  decimal) so the refiner can quote them verbatim.
+   - Reach score (0-10): use 0 if total view count unknown; otherwise scale log10(total_views) so 10⁹ (1B) maps to 10 and 10⁴ (10k) maps to 0, clamp into [0,10]. (Total views are not provided here — set Reach score to "n/a" and explicitly note it is excluded from the weighted sum.)
+  Index formula: 0.40 * screen_time + 0.20 * sighting_density + 0.20 * confidence + 0.20 * reach. If Reach is n/a, redistribute its 0.20 weight evenly across the other three (so weights become 0.467 / 0.267 / 0.267).
   Band labels:
    - 8.0-10.0 → "Dominant brand presence"
    - 6.0-7.9  → "Moderate cross-video brand presence"
    - 3.0-5.9  → "Limited brand presence"
    - 0.0-2.9  → "Negligible brand presence"
+  Show the four component scores on their own indented lines so the refiner can quote them.
 
 Be conservative: if reports conflict, say so. Use only the visual target and the report text above.
 """
