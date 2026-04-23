@@ -427,6 +427,81 @@ def _make_vision_before_model(slot_index: int):
     return vision_before_model
 
 
+def _make_pro_fallback_before_model(slot_index: int):
+    """Build a ``before_model_callback`` for the Pro model fallback pass.
+
+    Reads the output of the prior Flash pass from session state. If Flash reported
+    'Unclear' or low confidence (less than 5/10), it attaches the video and triggers the
+    Pro model call. Otherwise, it returns the Flash result as a synthetic LlmResponse,
+    effectively skipping the expensive Pro inference.
+
+    Args:
+        slot_index: Index into ``selected_videos`` for this parallel branch.
+
+    Returns:
+        A function ``pro_before_model`` suitable for ``LlmAgent.before_model_callback``.
+    """
+
+    def pro_before_model(
+        callback_context: CallbackContext, llm_request: LlmRequest
+    ) -> Optional[LlmResponse]:
+        """Skip Pro if Flash was confident; otherwise run Pro for accuracy.
+
+        Args:
+            callback_context: Session state (contains ``placement_audit_segment_{slot_index}``).
+            llm_request: Request about to be sent to the Pro multimodal model.
+
+        Returns:
+            ``None`` to run the Pro model.
+            ``LlmResponse`` to skip Pro and reuse the Flash output.
+        """
+        vids = callback_context.state.get("selected_videos") or []
+        if slot_index >= len(vids):
+            # Already skipped by Flash or missing; just return a placeholder.
+            return LlmResponse(
+                content=types.Content(
+                    role="model", parts=[types.Part(text="[Slot skipped]")]
+                )
+            )
+
+        # Get results from the Flash pass
+        flash_output = (
+            callback_context.state.get(f"placement_audit_segment_{slot_index}") or ""
+        )
+
+        # Cascading Logic: Fallback to Pro if Flash was unsure.
+        # We look for "Unclear" or low confidence ratings (1/10 to 4/10).
+        needs_pro = False
+        if "Brand visible in this video: Unclear" in flash_output:
+            needs_pro = True
+        elif any(f"Confidence: {i}/10" in flash_output for i in range(1, 5)):
+            needs_pro = True
+
+        if not needs_pro:
+            # Flash was confident (Yes/No and >= 5/10). Skip Pro and lock in Flash's result.
+            return LlmResponse(
+                content=types.Content(role="model", parts=[types.Part(text=flash_output)])
+            )
+
+        # If we reached here, Flash was unsure. Run the Pro model pass.
+        video = vids[slot_index]
+        parts = build_llm_parts(video)
+        llm_request.contents.append(types.Content(role="user", parts=parts))
+
+        # Add a subtle hint to the model that this is a verification pass
+        llm_request.contents[-1].parts.append(
+            types.Part(
+                text=(
+                    "Note: A previous high-speed scan was inconclusive. "
+                    "Please analyze this video with maximum precision."
+                )
+            )
+        )
+        return None  # run the Pro model
+
+    return pro_before_model
+
+
 # ---------------------------------------------------------------------------
 # Synthesizer (runs after all parallel audits complete)
 # ---------------------------------------------------------------------------
@@ -482,33 +557,61 @@ def refiner_before_model_callback(
     return None
 
 
-def _make_multimodal_auditor(slot_index: int) -> LlmAgent:
-    """Construct one parallel ``LlmAgent`` that audits a single ranked video.
+def _make_multimodal_auditor(slot_index: int) -> SequentialAgent:
+    """Construct a cascading auditor for a single ranked video.
 
-    Reuses :data:`multimodal_agent_prompt` but replaces the ``__SLOT__`` marker with
-    ``slot_index + 1`` so each report header shows \"1 of 3\", \"2 of 3\", or \"3 of 3\".
-    Each agent writes its final text to ``placement_audit_segment_{slot_index}`` via
-    ``output_key`` for the synthesizer.
+    Runs a two-pass check:
+    1. Flash Pass: A fast LlmAgent using the 'gemini-2.5-flash' model.
+    2. Pro Pass: A high-precision LlmAgent using 'gemini-2.5-pro', triggered only if
+       the Flash pass was inconclusive.
+
+    Both agents write to the same output key ``placement_audit_segment_{slot_index}``.
+    Includes a callback to ensure state persistence when wrapped in a SilentAgent.
 
     Args:
-        slot_index: ``0``, ``1``, or ``2`` selecting ``selected_videos[slot_index]``.
+        slot_index: 0, 1, or 2 selecting ``selected_videos[slot_index]``.
 
     Returns:
-        Configured ``LlmAgent`` using ``GEMINI_MULTIMODAL_MODEL`` and a slot-specific
-        ``before_model_callback`` from :func:`_make_vision_before_model`.
+        A ``SequentialAgent`` managing the two-pass audit for this slot.
     """
     slot_label = str(slot_index + 1)
     instruction = multimodal_agent_prompt.replace("__SLOT__", slot_label)
-    return LlmAgent(
-        name=f"multimodal_audit_slot_{slot_index}",
-        model=_gemini_video,
-        description=(
-            f"Visual audit slot {slot_index + 1}/3: detects brand presence and estimates on-screen "
-            "time and approximate frame contribution for one YouTube video."
-        ),
+    output_key = f"placement_audit_segment_{slot_index}"
+
+    def save_output_to_state(
+        callback_context: CallbackContext, llm_response: LlmResponse
+    ) -> Optional[LlmResponse]:
+        """Ensures the multimodal report is saved to session state.
+        Bypasses SilentAgent's limitation in capturing nested output_keys.
+        """
+        text = _llm_response_text(llm_response)
+        if text.strip():
+            callback_context.state[output_key] = text
+        return None
+
+    flash_auditor = LlmAgent(
+        name=f"flash_audit_slot_{slot_index}",
+        model=_gemini,  # Use the faster Flash model
+        description=f"Fast visual scan (slot {slot_label}/3) to detect brand presence.",
         instruction=instruction,
         before_model_callback=_make_vision_before_model(slot_index),
-        output_key=f"placement_audit_segment_{slot_index}",
+        after_model_callback=save_output_to_state,
+        output_key=output_key,
+    )
+
+    pro_auditor = LlmAgent(
+        name=f"pro_audit_slot_{slot_index}",
+        model=_gemini_video,  # Use the high-precision Pro model
+        description=f"High-precision fallback (slot {slot_label}/3) for ambiguous cases.",
+        instruction=instruction,
+        before_model_callback=_make_pro_fallback_before_model(slot_index),
+        after_model_callback=save_output_to_state,
+        output_key=output_key,
+    )
+
+    return SequentialAgent(
+        name=f"cascading_audit_slot_{slot_index}",
+        sub_agents=[flash_auditor, pro_auditor],
     )
 
 
@@ -732,8 +835,8 @@ root_agent = SequentialAgent(
         ActionMessageAgent(
             name="status_analyzing",
             template=(
-                "🎬 Watching the videos to detect '{product_visual_target}' "
-                "(this can take ~1 min)..."
+                "🎬 Scanning videos with Gemini Flash (cascading to Pro if unsure) "
+                "to detect '{product_visual_target}'..."
             ),
         ),
         SilentAgent(name="silent_audit", inner_agent=_parallel_audits),
