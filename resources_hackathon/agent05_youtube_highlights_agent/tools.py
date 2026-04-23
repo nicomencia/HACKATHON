@@ -58,6 +58,8 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
         row: dict[str, str] = {
             "video_id": vid,
             "title": snippet.get("title", ""),
+            "description": snippet.get("description", ""),
+            "channel_title": snippet.get("channelTitle", ""),
             "url": f"https://www.youtube.com/watch?v={vid}",
         }
         out.append(row)
