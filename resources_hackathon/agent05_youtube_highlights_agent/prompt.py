@@ -61,17 +61,21 @@ product/brand to detect (that happens later on the video pixels).
 
 **YouTube search query used upstream:** {user_youtube_query}
 
-**Search results** (JSON array; each item has video_id, title, url, and often view_count):
+**Search results** (JSON array; each item has video_id, title, description, channel_title, url, and often view_count):
 {youtube_search_results_json}
 
 Your job:
-1. Pick the **top 3** videos **most relevant to the event/programme** described in `event_context`
-   (official or high-signal coverage, match content, ceremonies, studio around the tournament, etc.).
-2. **Do not** rank by whether the title mentions a sponsor brand — metadata rarely lists sponsors.
-3. Order **most important first**. If fewer than three results exist, return only those (minimum **1**).
-4. Every `video_id`, `title`, and `url` must match **exactly** one search result.
-5. Output **only** JSON: `videos` (length 1–3), each with `video_id`, `title`, `url`, `rationale`
-   (one sentence: why this video is strong **event** coverage for the next visual-audit step).
+1. Pick the **top 3** videos **most relevant to the event/programme** described in `event_context`.
+2. **Prioritize horizontal videos:** Avoid "YouTube Shorts" or vertical-format videos. Metadata doesn't explicitly state the aspect ratio, but you can infer it:
+   - **Avoid** videos with "#shorts", "Shorts", or "short" in the title or description.
+   - **Avoid** videos from channels that primarily post Shorts.
+   - **Prefer** official broadcast highlights, news reports, or full-scene clips which are typically 16:9 horizontal. 
+   - Product placement is much easier to detect in horizontal videos with a wider field of view.
+3. **Do not** rank by whether the title mentions a sponsor brand — metadata rarely lists sponsors.
+4. Order **most important first**. If fewer than three results exist, return only those (minimum **1**).
+5. Every `video_id`, `title`, and `url` must match **exactly** one search result.
+6. Output **only** JSON: `videos` (length 1–3), each with `video_id`, `title`, `url`, `rationale`
+   (one sentence: why this video is strong **horizontal event** coverage for the next visual-audit step).
 
 Do not call tools. No commentary outside the structured JSON.
 """
