@@ -169,7 +169,10 @@ Use this material:
 
 **Videos we ranked** (JSON array; each item has ``title``, ``url``, ``video_id``, and often
 ``view_count`` = official YouTube **reproduction / view** total as a string of digits — use for
-reach / impact; do **not** invent counts):
+reach / impact; do **not** invent counts. Each item also often has ``duration_str`` (pretty
+length like ``"2:34"``) and ``duration_seconds`` (integer seconds, e.g. ``"154"``) — these
+are **ground-truth** values from the YouTube API; surface them so the reader knows how long
+each clip is and can judge percentages in context):
 {selected_videos_json}
 
 ---
@@ -182,8 +185,10 @@ reach / impact; do **not** invent counts):
    many clips, headline outcome (including **total aggregated screen time**).
 3. Add **## Reach (Views)** — **no images, no thumbnails.** Help the reader judge
    **audience scale** using only the numbers from the JSON:
-   - Build a **Markdown table**: **Video** | **Views (YouTube)** | **Link**.
+   - Build a **Markdown table**: **Video** | **Length** | **Views (YouTube)** | **Link**.
    - **Video**: plain title (or title as text; no embedded images).
+   - **Length**: use the exact ``duration_str`` from the JSON when present (e.g. `2:34`).
+     If missing, write `—`.
    - **Views**: use the exact ``view_count`` from the JSON when present; format for
      readability with **thousands separators** (e.g. 1,234,567 — pick one style and
      stay consistent). If ``view_count`` is missing, write `—` and note that the figure was not
@@ -192,11 +197,18 @@ reach / impact; do **not** invent counts):
    - Add **one short sentence** under the table interpreting combined reach (e.g. order of
      magnitude of total views across the three clips) — stay factual, no new data.
 4. Add **## Videos in this report** — for **each** JSON object: bullet with **Markdown link**
-   `[Title](url)`, same line or next line **Views:** formatted count (or `—`), then the
-   URL alone in backticks for copy-paste. **Do not** use `![...](...)` or any images.
+   `[Title](url)`, same line or next line **Length:** ``duration_str`` (or `—`) and **Views:**
+   formatted count (or `—`), then the URL alone in backticks for copy-paste. **Do not** use
+   `![...](...)` or any images.
 5. Add **## Findings** — rewrite the draft summary in friendly language; keep every important
    number (**total time**, **frame counts**, **percentages**), verdict, and caveat; do not add new claims or new videos.
-6. Add **## Detailed Sightings** — For each video with brand presence, list the specific timestamps, the form in which the brand appeared (e.g., logo on perimeter board, product placement on desk), and the estimated total screen time/percentage for that video.
+   When you mention a video's percentage of brand visibility, also state the video's **total
+   length** in the same sentence using ``duration_str`` (e.g. *"6 seconds of a 2:14 clip — about 4.6%"*) so the reader can
+   verify the math.
+6. Add **## Detailed Sightings** — For each video with brand presence, lead with one line
+   stating the **video length** (``duration_str``) and then list the specific timestamps, the
+   form in which the brand appeared (e.g., logo on perimeter board, product placement on desk),
+   and the estimated total screen time/percentage for that video.
 7. Add **## Caveats** — short plain-language limitations (model estimates, not legal proof, view
    counts are a snapshot from YouTube and can change, etc.).
 
