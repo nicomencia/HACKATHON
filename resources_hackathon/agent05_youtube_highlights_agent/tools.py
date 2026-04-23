@@ -14,7 +14,7 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
     """Search YouTube Data API v3 for embeddable videos matching ``query``.
 
     Returns up to 15 results (``maxResults=15``) of type ``video`` with ``videoEmbeddable=true``
-    so downstream ranking can pick a strong top-3 for multimodal audits.
+    and ``videoDuration=short`` (<4 min) so the multimodal step stays fast and cheap.
 
     After ``search().list``, calls ``videos().list`` with ``part=statistics`` to attach each
     video's public **view count** (``view_count``) for impact / reach reporting.
@@ -37,10 +37,17 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
         YOUTUBE_API_SERVICE_NAME, YOUTUBE_API_VERSION, developerKey=YOUTUBE_API_KEY
     )
     # ``maxResults=15`` gives the ranker enough candidates to pick a strong top-3.
+    # ``videoDuration=short`` (<4 min) keeps multimodal cost low and biases toward
+    # highlight reels, ceremonies, and brand spots rather than full matches/livestreams.
     response = (
         youtube.search()
         .list(
-            q=query, part="snippet", type="video", maxResults=15, videoEmbeddable="true"
+            q=query,
+            part="snippet",
+            type="video",
+            maxResults=15,
+            videoEmbeddable="true",
+            videoDuration="short",
         )
         .execute()
     )

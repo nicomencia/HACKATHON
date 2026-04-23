@@ -714,18 +714,38 @@ root_agent = SequentialAgent(
     ),
     before_agent_callback=root_before_agent_callback,
     sub_agents=[
+        ActionMessageAgent(
+            name="status_understanding",
+            template="📝 Understanding your request...",
+        ),
         SilentAgent(name="silent_splitter", inner_agent=split_brief_agent),
         ActionMessageAgent(
-            name="status_searching", template="Looking for YouTube videos..."
+            name="status_searching",
+            template="🔎 Searching YouTube for short videos about: {event_context}",
         ),
         SilentAgent(name="silent_search", inner_agent=youtube_search_agent),
+        ActionMessageAgent(
+            name="status_ranking",
+            template="🏆 Picking the top 3 most relevant videos...",
+        ),
         SilentAgent(name="silent_rank", inner_agent=rank_agent),
         ActionMessageAgent(
             name="status_analyzing",
-            template="Analyzing {product_visual_target} appearances in the videos...",
+            template=(
+                "🎬 Watching the videos to detect '{product_visual_target}' "
+                "(this can take ~1 min)..."
+            ),
         ),
         SilentAgent(name="silent_audit", inner_agent=_parallel_audits),
+        ActionMessageAgent(
+            name="status_synthesizing",
+            template="📊 Aggregating findings across the 3 videos...",
+        ),
         SilentAgent(name="silent_synth", inner_agent=synthesizer_agent),
+        ActionMessageAgent(
+            name="status_formatting",
+            template="✨ Preparing your final report...",
+        ),
         output_refiner_agent,
     ],
 )
