@@ -1,52 +1,52 @@
-# Caso de uso: Auditoría visual de product placement y patrocinios
+# Use Case: Visual Audit of Product Placement and Sponsorships
 
-## Sector y audiencia
+## Sector and Audience
 
-- **Sector:** agencias de marketing, medios, y **marcas** que invierten en creadores de YouTube (ejemplos ilustrativos: bebidas energéticas, periféricos gaming, lifestyle deportivo).
-- **Quién lo usa:** equipos de cuenta, planning, legal/compliance de patrocinios, o media intelligence que necesitan **evidencia con marca de tiempo** sin visionar manualmente vídeos largos.
+- **Sector:** Marketing agencies, media, and **brands** that invest in YouTube creators (illustrative examples: energy drinks, gaming peripherals, sports lifestyle).
+- **Who uses it:** Account teams, planning, legal/compliance for sponsorships, or media intelligence needing **timestamped evidence** without manually watching long videos.
 
-## El problema que resolvemos
+## The Problem We Solve
 
-Las marcas pagan a creadores para que un producto **aparezca en pantalla**—a veces solo de fondo, sin mención verbal. Auditar **cuánto tiempo** o **en qué momentos** el objeto o la marca es realmente visible en un directo o un vídeo de **duración larga** (por ejemplo, horas) es:
+Brands pay creators for a product to **appear on screen**—sometimes just in the background, without verbal mention. Auditing **how much time** or **at what moments** the object or brand is actually visible in a live stream or a **long-duration** video (e.g., hours) is:
 
-- **Costoso en tiempo** si lo hace una persona cuadro a cuadro.
-- **Subjetivo y poco escalable** cuando hay muchas piezas, muchos creadores o renovaciones de campaña.
-- **Difícil de documentar** para informes de ROI o reuniones con el cliente si no hay capturas y timecodes consistentes.
+- **Time-consuming** if done by a person frame by frame.
+- **Subjective and not scalable** when there are many pieces, many creators, or campaign renewals.
+- **Difficult to document** for ROI reports or client meetings without captures and consistent timecodes.
 
-En otras palabras: medir **exposición visual real** no debería depender de un analista humano rebobinando durante horas.
+In other words: measuring **real visual exposure** should not depend on a human analyst rewinding for hours.
 
-## El producto (visión B2B)
+## The Product (B2B Vision)
 
-Un **SaaS de auditoría de ROI visual** (o módulo dentro de una suite de medición de campañas):
+A **Visual ROI Audit SaaS** (or module within a campaign measurement suite):
 
-1. La agencia introduce un **prompt** que suele combinar **categoría de contenido** (ej. “vídeos del Mundial de fútbol”, “final NBA”) y **marca u objeto visual** (ej. “logo de Coca-Cola”, “lata en el banquillo”).
-2. El sistema **busca en YouTube**, **ordena** los resultados y se queda con los **3 vídeos más importantes** para auditar en paralelo (configuración actual del pipeline).
-3. Tres pasadas **multimodales** (una por vídeo) estiman presencia de la marca, **timecodes**, y **aproximación de fotogramas/tiempo en pantalla** (estimación del modelo, no un conteo forense frame-a-frame).
-4. Un agente **sintetizador** resume: en **cuántos** de esos vídeos aparece la marca con claridad y un **agregado aproximado** de exposición en fotogramas, con caveats para el cliente.
+1. The agency enters a **prompt** that usually combines a **content category** (e.g., "Football World Cup videos", "NBA final") and a **visual brand or object** (e.g., "Coca-Cola logo", "can on the bench").
+2. The system **searches YouTube**, **ranks** the results, and keeps the **3 most important videos** to audit in parallel (current pipeline configuration).
+3. Three **multimodal** passes (one per video) estimate brand presence, **timecodes**, and **approximate frames/on-screen time** (model estimation, not a forensic frame-by-frame count).
+4. A **synthesizer** agent summarizes: in **how many** of those videos the brand appears clearly and an **approximate aggregate** of frame exposure, with caveats for the client.
 
-> **Importante:** Este agente es un **asistente de primer paso**: acelera localización y evidencia cualitativa/cuasi-cuantitativa. Para **duración exacta en segundos** agregados en vídeos muy largos, un producto comercial suele combinar esto con muestreo sistemático, reglas de negocio y revisión humana en hitos críticos.
+> **Important:** This agent is a **first-step assistant**: it accelerates localization and qualitative/quasi-quantitative evidence. For **exact duration in aggregate seconds** in very long videos, a commercial product usually combines this with systematic sampling, business rules, and human review at critical milestones.
 
-## Qué hace este agente (pipeline)
+## What This Agent Does (Pipeline)
 
-| Etapa | Rol |
+| Stage | Role |
 |--------|-----|
-| Búsqueda | A partir del mensaje del usuario, formula una query a YouTube Data API (hasta 15 resultados) mezclando **categoría + marca**. |
-| Ranking | Elige los **3 vídeos más relevantes** (o menos si no hay tantos) para medir visibilidad de marca en ese contexto. |
-| Auditoría en paralelo | Tres agentes multimodales analizan cada vídeo por separado: presencia de marca, segmentos, estimación de tiempo y **fotogramas aproximados**. |
-| Síntesis | **Cross-Video Brand Visibility Summary**: cuántos vídeos con presencia clara, totales agregados aproximados y caveats. |
+| Search | From the user's message, formulates a query to the YouTube Data API (up to 15 results) mixing **category + brand**. |
+| Ranking | Chooses the **3 most relevant videos** (or fewer if there aren't many) to measure brand visibility in that context. |
+| Parallel Audit | Three multimodal agents analyze each video separately: brand presence, segments, time estimation, and **approximate frames**. |
+| Synthesis | **Cross-Video Brand Visibility Summary**: how many videos with clear presence, approximate aggregate totals, and caveats. |
 
-El comportamiento está definido en `prompt.py` y las descripciones de los sub-agentes en `agent.py`, alineados con este caso de uso.
+The behavior is defined in `prompt.py` and the sub-agent descriptions in `agent.py`, aligned with this use case.
 
-## Ejemplos de prompts para demo o evaluación
+## Example Prompts for Demo or Evaluation
 
-- *«De los vídeos del Mundial de fútbol en YouTube, ¿en cuántos aparece el logo de Coca-Cola y cuánto dura en pantalla?»* (ejemplo de **categoría + marca**.)
-- *«Audita el último stream de [canal]; busca latas de [marca] visibles en el escritorio».*
-- *«Resúmenes NBA recientes: presencia visual del logo de [marca] en publicidad de banda».*
+- *"Of the Football World Cup videos on YouTube, in how many does the Coca-Cola logo appear and how long does it last on screen?"* (example of **category + brand**.)
+- *"Audit the latest stream from [channel]; look for [brand] cans visible on the desk."*
+- *"Recent NBA highlights: visual presence of the [brand] logo in sideline advertising."*
 
-## Configuración técnica (resumen)
+## Technical Setup (Summary)
 
-Misma base que el agente 05 del hackathon: Vertex (`GOOGLE_GENAI_USE_VERTEXAI`), proyecto y región GCP, y `YOUTUBE_API_KEY` para la API de YouTube. Ver el `README.md` principal del starter y `.env.example` en la raíz del bundle.
+Same base as agent 05 from the hackathon: Vertex (`GOOGLE_GENAI_USE_VERTEXAI`), GCP project and region, and `YOUTUBE_API_KEY` for the YouTube API. See the main starter `README.md` and `.env.example` in the bundle root.
 
 ---
 
-*Documento de caso de uso asociado al código en `agent05_youtube_highlights_agent/`.*
+*Use case document associated with the code in `agent05_youtube_highlights_agent/`.*

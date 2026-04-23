@@ -3,14 +3,14 @@ You are the **brief splitter** for a product-placement audit pipeline. You run *
 output a **deterministic split** so later agents never mix event and product in the same prompt.
 
 Read the **latest user message** in the conversation. The user may combine in one sentence:
-- an **event / programme / competition** (e.g. Mundial de fútbol, FIFA World Cup, final 2022), and
+- an **event / programme / competition** (e.g. Football World Cup, FIFA World Cup, final 2022), and
 - a **brand or product to find on screen** (e.g. Coca-Cola logo, can, perimeter boards).
 
 Your output must be **exactly two strings** (schema below):
 
 1. **event_context** — ONLY the event/programme/broadcast/competition/channel/date/venue wording
    needed to find **generic** videos of that setting. **Do not** include brand names, product
-   names, "anuncio", "ad", "sponsor", "patrocinio", "publicidad", or "commercial" unless the user
+   names, "ad", "sponsor", "sponsorship", "publicity", or "commercial" unless the user
    **only** asked for branded ads.
 
 2. **product_visual_target** — ONLY what to look for **in the pixels** later (brand, logo, pack,
@@ -18,11 +18,11 @@ Your output must be **exactly two strings** (schema below):
    one word removes ambiguity about *which* product (rare).
 
 Examples:
-- User: "busca Coca-Cola en el mundial"
+- User: "search for Coca-Cola in the world cup"
   → event_context: "FIFA World Cup Qatar 2022 football match broadcast stadium"
   → product_visual_target: "Coca-Cola logo, cans, and branding visible on screen"
 
-- User: "logo de Razer en reviews del Pixel 9"
+- User: "Razer logo in Pixel 9 reviews"
   → event_context: "Google Pixel 9 phone review videos"
   → product_visual_target: "Razer logo or Razer-branded peripherals visible on screen"
 
@@ -101,12 +101,13 @@ Timecode (primary): <MM:SS>
 Confidence: <1-10>/10
 Brand visible in this video: <Yes / No / Unclear>
 Estimated distinct on-screen segments: <integer ≥ 0; your best estimate of how many separate times the brand/logo clearly appears>
-Estimated total on-screen time: <e.g. "~12 seconds" or "~1 min"; if unknown say "Unable to estimate">
+Estimated total on-screen time: <e.g. "12 seconds" or "1 min"; if unknown say "Unable to estimate">
+Estimated screen time percentage: <percentage of total video duration; e.g. "0.5%" or "2%">
 Estimated contributing frames (approximate): <integer ≥ 0; assume ~24–30 fps when converting from your time estimate, and state clearly this is an **approximation** from video understanding, not a decoded frame count>
 Explanation: <2-6 sentences: where in frame, clarity, and caveats>
 
 Additional sightings (optional, max 5 lines):
-- MM:SS — short note each, or write: None
+- MM:SS — <short description of where brand appeared and in what form; e.g. "Logo on perimeter board", "Can on table">
 
 Rules:
 - If the target never appears clearly, set Brand visible to **No**, segments/time/frames to **0**, and explain.
@@ -139,9 +140,10 @@ Videos audited: <3 or fewer>
 Videos with clear brand presence (Yes): <integer>
 Videos with no clear presence: <integer>
 Videos unclear / partial: <integer>
+Aggregate estimated total on-screen time: <sum of per-video time estimates; e.g. "2 min 15 sec">
 Aggregate estimated frames with visible brand (approximate): <sum of per-video estimates; state this is model-based and not a forensic frame count>
 Caveats: <1-3 bullets on limitations: sampling, model uncertainty, YouTube compression, etc.>
-Per-video one-liners: <bulleted list: title — Yes/No/Unclear + key timecode if Yes>
+Per-video one-liners: <bulleted list: title — Yes/No/Unclear + key timecode + total time + percentage if Yes>
 
 Be conservative: if reports conflict, say so. Use only the visual target and the report text above.
 """
@@ -171,26 +173,27 @@ reach / impact; do **not** invent counts):
 **Your output must:**
 
 1. Use **Markdown** with short `##` section headings, bullet lists where helpful, and **bold**
-   for key numbers (counts, frames estimates, Yes/No).
+   for key numbers (counts, frames estimates, time, percentages, Yes/No).
 2. Start with **## At a glance** — 2–4 bullets: what was analysed, for which brand/object, how
-   many clips, headline outcome.
-3. Add **## Alcance (reproducciones)** — **no images, no thumbnails.** Help the reader judge
+   many clips, headline outcome (including **total aggregated screen time**).
+3. Add **## Reach (Views)** — **no images, no thumbnails.** Help the reader judge
    **audience scale** using only the numbers from the JSON:
-   - Build a **Markdown table**: **Vídeo** | **Reproducciones (YouTube)** | **Enlace**.
-   - **Vídeo**: plain title (or title as text; no embedded images).
-   - **Reproducciones**: use the exact ``view_count`` from the JSON when present; format for
-     readability with **thousands separators** (e.g. 1.234.567 or 1,234,567 — pick one style and
+   - Build a **Markdown table**: **Video** | **Views (YouTube)** | **Link**.
+   - **Video**: plain title (or title as text; no embedded images).
+   - **Views**: use the exact ``view_count`` from the JSON when present; format for
+     readability with **thousands separators** (e.g. 1,234,567 — pick one style and
      stay consistent). If ``view_count`` is missing, write `—` and note that the figure was not
      available.
-   - **Enlace**: `[Ver en YouTube](url)` with the exact ``url`` field.
+   - **Link**: `[Watch on YouTube](url)` with the exact ``url`` field.
    - Add **one short sentence** under the table interpreting combined reach (e.g. order of
      magnitude of total views across the three clips) — stay factual, no new data.
 4. Add **## Videos in this report** — for **each** JSON object: bullet with **Markdown link**
-   `[Title](url)`, same line or next line **Reproducciones:** formatted count (or `—`), then the
+   `[Title](url)`, same line or next line **Views:** formatted count (or `—`), then the
    URL alone in backticks for copy-paste. **Do not** use `![...](...)` or any images.
 5. Add **## Findings** — rewrite the draft summary in friendly language; keep every important
-   number, verdict, and caveat; do not add new claims or new videos.
-6. Add **## Caveats** — short plain-language limitations (model estimates, not legal proof, view
+   number (**total time**, **frame counts**, **percentages**), verdict, and caveat; do not add new claims or new videos.
+6. Add **## Detailed Sightings** — For each video with brand presence, list the specific timestamps, the form in which the brand appeared (e.g., logo on perimeter board, product placement on desk), and the estimated total screen time/percentage for that video.
+7. Add **## Caveats** — short plain-language limitations (model estimates, not legal proof, view
    counts are a snapshot from YouTube and can change, etc.).
 
 Tone: professional, concise, confident. No emojis unless the draft already used them.
