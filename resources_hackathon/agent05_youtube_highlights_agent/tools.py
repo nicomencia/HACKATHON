@@ -165,4 +165,17 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
             continue
         filtered.append(row)
 
+    # Sort by view_count descending so the ranker consistently sees the
+    # highest-reach candidates first. YouTube's own search.list orders by
+    # its relevance algorithm (not views), which on broad queries can bury
+    # the most-watched clips below tighter title matches. Rows missing a
+    # view_count (rare) sort to the bottom.
+    def _views_key(row: dict[str, str]) -> int:
+        try:
+            return int(row.get("view_count") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    filtered.sort(key=_views_key, reverse=True)
+
     return filtered[:_RANKER_POOL_SIZE]
