@@ -346,6 +346,11 @@ def rank_output_callback(
             dur_str = cached.get("duration_str")
             if dur_str:
                 row["duration_str"] = str(dur_str)
+            # Carry the ranker's per-video rationale through to the refiner so
+            # the final report can explain *why* each clip was picked.
+            rationale = (v.rationale or "").strip()
+            if rationale:
+                row["rationale"] = rationale
             enriched.append(row)
         callback_context.state["selected_videos"] = enriched
     else:

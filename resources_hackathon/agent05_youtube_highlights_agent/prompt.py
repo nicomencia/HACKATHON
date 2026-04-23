@@ -147,7 +147,30 @@ Videos unclear / partial: <integer>
 Aggregate estimated total on-screen time: <sum of per-video time estimates; e.g. "2 min 15 sec">
 Aggregate estimated frames with visible brand (approximate): <sum of per-video estimates; state this is model-based and not a forensic frame count>
 Caveats: <1-3 bullets on limitations: sampling, model uncertainty, YouTube compression, etc.>
-Per-video one-liners: <bulleted list: title — Yes/No/Unclear + key timecode + total time + percentage if Yes>
+Per-video one-liners: <bulleted list: title — Yes/No/Unclear + key timecode + total time + percentage if Yes + Confidence X/10 + Exposure tier (High / Moderate / Low / None / Unclear)>
+
+Exposure tier rules (apply per video, then quote in each one-liner):
+- screen-time percentage >= 7.0%   → **High**
+- screen-time percentage 2.0%-6.9% → **Moderate**
+- brand visible Yes but < 2.0%     → **Low**
+- brand visible No                  → **None**
+- brand visible Unclear             → **Unclear**
+
+Finally, append a **Brand Visibility Index** block computed from the per-video numbers above:
+
+Brand Visibility Index: <X.X>/10 — <band label>
+  Components:
+   - Screen-time score (0-10): average per-video screen-time %, capped so 10% maps to 10
+   - Sighting density score (0-10): total sightings across all clips divided by total minutes of video, capped so 5/min maps to 10
+   - Confidence score (0-10): straight average of per-video Confidence X/10 values
+   - Reach score (0-10): use 0 if total view count unknown; otherwise scale log10(total_views) so 10⁹ (1B) maps to 10 and 10⁴ (10k) maps to 0, clamp into [0,10]. (Total views are not provided here — set Reach score to "n/a" and explicitly note it is excluded from the weighted sum.)
+  Index formula: 0.40 * screen_time + 0.20 * sighting_density + 0.20 * confidence + 0.20 * reach. If Reach is n/a, redistribute its 0.20 weight evenly across the other three (so weights become 0.467 / 0.267 / 0.267).
+  Band labels:
+   - 8.0-10.0 → "Dominant brand presence"
+   - 6.0-7.9  → "Moderate cross-video brand presence"
+   - 3.0-5.9  → "Limited brand presence"
+   - 0.0-2.9  → "Negligible brand presence"
+  Show the four component scores on their own indented lines so the refiner can quote them.
 
 Be conservative: if reports conflict, say so. Use only the visual target and the report text above.
 """
@@ -172,7 +195,9 @@ Use this material:
 reach / impact; do **not** invent counts. Each item also often has ``duration_str`` (pretty
 length like ``"2:34"``) and ``duration_seconds`` (integer seconds, e.g. ``"154"``) — these
 are **ground-truth** values from the YouTube API; surface them so the reader knows how long
-each clip is and can judge percentages in context):
+each clip is and can judge percentages in context. Each item also often has ``rationale`` —
+a one-sentence justification written by the ranker explaining **why this video was picked**;
+surface it verbatim so the reader sees the agent's reasoning):
 {selected_videos_json}
 
 ---
@@ -183,33 +208,60 @@ each clip is and can judge percentages in context):
    for key numbers (counts, frames estimates, time, percentages, Yes/No).
 2. Start with **## At a glance** — 2–4 bullets: what was analysed, for which brand/object, how
    many clips, headline outcome (including **total aggregated screen time**).
-3. Add **## Reach (Views)** — **no images, no thumbnails.** Help the reader judge
-   **audience scale** using only the numbers from the JSON:
-   - Build a **Markdown table**: **Video** | **Length** | **Views (YouTube)** | **Link**.
+3. Add **## Brand Visibility Index** — render the index as a giant headline so it is the
+   first number a reader sees. Format exactly:
+   ```
+   # <X.X> / 10
+   **<band label>**
+   ```
+   Use the value and band label produced by the synthesizer (do not recompute). Below the
+   headline, add a one-sentence plain-English explanation (e.g. *"Composite of screen time,
+   sighting density, detection confidence and audience reach."*) and a small bullet list
+   echoing the four component scores from the draft summary so the math is auditable.
+4. Add **## Reach (Views)** — **no images, no thumbnails.** Help the reader judge
+   **audience scale** using only the numbers from the JSON and the per-video lines in
+   the draft summary:
+   - Build a **Markdown table** with these columns in this exact order:
+     **Video** | **Length** | **Views** | **Brand exposure** | **Confidence**.
    - **Video**: plain title (or title as text; no embedded images).
-   - **Length**: use the exact ``duration_str`` from the JSON when present (e.g. `2:34`).
+   - **Length**: use the exact ``duration_str`` from the JSON when present (e.g. `2:14`).
      If missing, write `—`.
-   - **Views**: use the exact ``view_count`` from the JSON when present; format for
-     readability with **thousands separators** (e.g. 1,234,567 — pick one style and
-     stay consistent). If ``view_count`` is missing, write `—` and note that the figure was not
-     available.
-   - **Link**: `[Watch on YouTube](url)` with the exact ``url`` field.
-   - Add **one short sentence** under the table interpreting combined reach (e.g. order of
+   - **Views**: use ``view_count`` from the JSON; format **abbreviated** with one decimal
+     (e.g. `65,548,870` → `65.5M`, `1,234` → `1.2K`, `1,200,000,000` → `1.2B`). If
+     ``view_count`` is missing, write `—`.
+   - **Brand exposure**: combine the exposure tier and percentage from the synthesizer's
+     per-video one-liners using these badges and exactly this format "<badge> <Tier> (<pct>%)":
+        ✅ High — e.g. `✅ High (9.2%)`
+        ⚠ Moderate — e.g. `⚠ Moderate (4.6%)`
+        · Low — e.g. `· Low (1.1%)`
+        ❌ None — e.g. `❌ None`
+        ❓ Unclear — e.g. `❓ Unclear`
+     Drop the `(…%)` suffix for None / Unclear.
+   - **Confidence**: render a 10-character unicode bar derived from the per-video
+     `Confidence: X/10` value: `●` repeated X times then `○` repeated (10−X) times,
+     followed by ` X/10` (e.g. `●●●●●●●○○○ 7/10`). If a video was skipped or has no
+     confidence, write `—`.
+   - **Order rows by Brand exposure** (High first, then Moderate, Low, Unclear, None) and
+     then by Views descending within the same tier. This puts the most demo-worthy clips
+     at the top.
+   - Add **one short sentence** under the table interpreting combined reach (order of
      magnitude of total views across the three clips) — stay factual, no new data.
-4. Add **## Videos in this report** — for **each** JSON object: bullet with **Markdown link**
+5. Add **## Videos in this report** — for **each** JSON object: bullet with **Markdown link**
    `[Title](url)`, same line or next line **Length:** ``duration_str`` (or `—`) and **Views:**
-   formatted count (or `—`), then the URL alone in backticks for copy-paste. **Do not** use
-   `![...](...)` or any images.
-5. Add **## Findings** — rewrite the draft summary in friendly language; keep every important
+   the abbreviated count (or `—`), then on the **next** indented line a sub-bullet
+   `↳ Why we picked it: "<rationale>"` quoting the JSON ``rationale`` field verbatim (omit
+   the sub-bullet if ``rationale`` is missing or empty), then the URL alone in backticks for
+   copy-paste. **Do not** use `![...](...)` or any images.
+6. Add **## Findings** — rewrite the draft summary in friendly language; keep every important
    number (**total time**, **frame counts**, **percentages**), verdict, and caveat; do not add new claims or new videos.
    When you mention a video's percentage of brand visibility, also state the video's **total
    length** in the same sentence using ``duration_str`` (e.g. *"6 seconds of a 2:14 clip — about 4.6%"*) so the reader can
    verify the math.
-6. Add **## Detailed Sightings** — For each video with brand presence, lead with one line
+7. Add **## Detailed Sightings** — For each video with brand presence, lead with one line
    stating the **video length** (``duration_str``) and then list the specific timestamps, the
    form in which the brand appeared (e.g., logo on perimeter board, product placement on desk),
    and the estimated total screen time/percentage for that video.
-7. Add **## Caveats** — short plain-language limitations (model estimates, not legal proof, view
+8. Add **## Caveats** — short plain-language limitations (model estimates, not legal proof, view
    counts are a snapshot from YouTube and can change, etc.).
 
 Tone: professional, concise, confident. No emojis unless the draft already used them.
