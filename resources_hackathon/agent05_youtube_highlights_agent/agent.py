@@ -575,6 +575,13 @@ def synthesizer_before_model_callback(
             "[No audit output for this slot.]",
         )
     callback_context.state.setdefault("product_visual_target", "")
+    # Surface the ranked-video metadata (with view_count + duration_seconds)
+    # to the synthesizer so it can compute the Sighting Density and Reach
+    # components of the Brand Visibility Index instead of falling back to n/a.
+    vids = callback_context.state.get("selected_videos") or []
+    callback_context.state["selected_videos_json"] = json.dumps(
+        vids, ensure_ascii=False, indent=2
+    )
     return None
 
 
