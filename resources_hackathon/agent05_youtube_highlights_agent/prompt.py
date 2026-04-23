@@ -161,16 +161,14 @@ Finally, append a **Brand Visibility Index** block computed from the per-video n
 Brand Visibility Index: <X.X>/10 — <band label>
   Components:
    - Screen-time score (0-10): average per-video screen-time %, capped so 10% maps to 10
-   - Sighting density score (0-10): total sightings across all clips divided by total minutes of video, capped so 5/min maps to 10
    - Confidence score (0-10): straight average of per-video Confidence X/10 values
-   - Reach score (0-10): use 0 if total view count unknown; otherwise scale log10(total_views) so 10⁹ (1B) maps to 10 and 10⁴ (10k) maps to 0, clamp into [0,10]. (Total views are not provided here — set Reach score to "n/a" and explicitly note it is excluded from the weighted sum.)
-  Index formula: 0.40 * screen_time + 0.20 * sighting_density + 0.20 * confidence + 0.20 * reach. If Reach is n/a, redistribute its 0.20 weight evenly across the other three (so weights become 0.467 / 0.267 / 0.267).
+  Index formula: 0.67 * screen_time + 0.33 * confidence (rounded to one decimal). Show the
+  two component scores on their own indented lines so the refiner can quote them.
   Band labels:
    - 8.0-10.0 → "Dominant brand presence"
    - 6.0-7.9  → "Moderate cross-video brand presence"
    - 3.0-5.9  → "Limited brand presence"
    - 0.0-2.9  → "Negligible brand presence"
-  Show the four component scores on their own indented lines so the refiner can quote them.
 
 Be conservative: if reports conflict, say so. Use only the visual target and the report text above.
 """
@@ -215,9 +213,11 @@ surface it verbatim so the reader sees the agent's reasoning):
    **<band label>**
    ```
    Use the value and band label produced by the synthesizer (do not recompute). Below the
-   headline, add a one-sentence plain-English explanation (e.g. *"Composite of screen time,
-   sighting density, detection confidence and audience reach."*) and a small bullet list
-   echoing the four component scores from the draft summary so the math is auditable.
+   headline, add a one-sentence plain-English explanation (e.g. *"Composite of average
+   on-screen time and detection confidence across the audited clips."*) and a small bullet
+   list echoing the **two** component scores from the draft summary (Screen-time score
+   and Confidence score) so the math is auditable. **Do not invent or render any other
+   component scores** — if the draft mentions density or reach, ignore them.
 4. Add **## Reach (Views)** — **no images, no thumbnails.** Help the reader judge
    **audience scale** using only the numbers from the JSON and the per-video lines in
    the draft summary:
