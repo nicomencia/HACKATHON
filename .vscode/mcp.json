@@ -1,0 +1,16 @@
+{
+  "servers": {
+    "hackathon-audits-bigquery": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@ergut/mcp-bigquery-server",
+        "--project-id",
+        "sandbox-data-461011",
+        "--location",
+        "US"
+      ]
+    }
+  }
+}
