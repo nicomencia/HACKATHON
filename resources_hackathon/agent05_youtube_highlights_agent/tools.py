@@ -111,6 +111,7 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
             type="video",
             maxResults=25,
             videoEmbeddable="true",
+            videoSyndicated="true",
             videoDuration="medium",
         )
         .execute()
