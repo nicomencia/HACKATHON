@@ -355,6 +355,14 @@ def rank_output_callback(
         callback_context.state["selected_videos"] = enriched
     else:
         callback_context.state["selected_videos"] = []
+    picked = callback_context.state["selected_videos"]
+    print(f"[rank_output_callback] picked={len(picked)} videos", flush=True)
+    for i, v in enumerate(picked):
+        print(
+            f"  [{i}] {v.get('duration_str','—')}  "
+            f"{v.get('view_count','—')} views  {v.get('title','')[:80]}",
+            flush=True,
+        )
     return None
 
 

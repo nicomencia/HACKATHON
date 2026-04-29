@@ -194,4 +194,15 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
 
     filtered.sort(key=_views_key, reverse=True)
 
-    return filtered[:_RANKER_POOL_SIZE]
+    final = filtered[:_RANKER_POOL_SIZE]
+    print(
+        f"[youtube_search] query={query!r} raw={len(out)} "
+        f"filtered={len(filtered)} returned={len(final)}",
+        flush=True,
+    )
+    for r in final:
+        views = r.get("view_count", "—")
+        dur = r.get("duration_str", "—")
+        title = (r.get("title") or "")[:80]
+        print(f"  - {views:>12}  {dur:>6}  {title}", flush=True)
+    return final
