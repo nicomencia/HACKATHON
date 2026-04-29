@@ -51,9 +51,10 @@ _SHORTS_MARKERS = ("#shorts", "#short", "/shorts/")
 _SHORTS_MAX_SECONDS = 61
 # Hard upper bound on video length the ranker is allowed to see. Multimodal
 # audits scale roughly linearly with video duration in tokens, so capping
-# here keeps the audit pass within Vertex AI per-region quotas. 15 min is a
-# good fit for keynote / event-recap content without pulling 20-min livestreams.
-_MAX_VIDEO_SECONDS = 15 * 60
+# here keeps the audit pass within Vertex AI per-region quotas. 10 min is a
+# safe fit for keynote highlights and event-recap content while staying
+# comfortably under the per-minute multimodal token budget.
+_MAX_VIDEO_SECONDS = 10 * 60
 # Final candidate pool size sent to the ranker; we over-fetch then trim.
 _RANKER_POOL_SIZE = 15
 
