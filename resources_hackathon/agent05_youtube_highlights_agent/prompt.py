@@ -221,6 +221,11 @@ surface it verbatim so the reader sees the agent's reasoning):
 4. Add **## Reach (Views)** — **no images, no thumbnails.** Help the reader judge
    **audience scale** using only the numbers from the JSON and the per-video lines in
    the draft summary:
+   - **Mandatory rule:** if ``selected_videos_json`` contains **N** items (N can be 1, 2,
+     or 3), the table **must** contain exactly **N data rows** — one per JSON entry.
+     **Never** write phrases like "no videos were ranked" or leave the table empty when
+     the JSON array is non-empty. Treat a single-video audit as a perfectly valid
+     report and render that one row.
    - Build a **Markdown table** with these columns in this exact order:
      **Video** | **Length** | **Views** | **Brand exposure** | **Confidence**.
    - **Cell-content sanitization (mandatory):** before placing any value in a table cell,
@@ -249,8 +254,9 @@ surface it verbatim so the reader sees the agent's reasoning):
      then by Views descending within the same tier. This puts the most demo-worthy clips
      at the top.
    - Add **one short sentence** under the table interpreting combined reach (order of
-     magnitude of total views across the three clips) — stay factual, no new data.
-5. Add **## Videos in this report** — for **each** JSON object: bullet with **Markdown link**
+     magnitude of total views across the audited clips) — stay factual, no new data.
+5. Add **## Videos in this report** — for **each** JSON object (even if there is only
+   one): bullet with **Markdown link**
    `[Title](url)`, same line or next line **Length:** ``duration_str`` (or `—`) and **Views:**
    the abbreviated count (or `—`), then on the **next** indented line a sub-bullet
    `↳ Why we picked it: "<rationale>"` quoting the JSON ``rationale`` field verbatim (omit

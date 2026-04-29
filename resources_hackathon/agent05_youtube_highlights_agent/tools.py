@@ -63,10 +63,13 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
     """Search YouTube Data API v3 for embeddable videos matching ``query``.
 
     Over-fetches up to 25 candidates of type ``video`` with ``videoEmbeddable=true``
-    and ``videoDuration=short`` (<4 min) to keep the multimodal step fast, then
-    **filters out YouTube Shorts** (videos <=60s, or with ``#shorts``/``#short``
-    markers in title or description). Returns up to 15 horizontal-style results
-    so the ranker has a clean pool to pick the top-3 from.
+    and ``videoDuration=medium`` (4–20 min) which covers the bulk of brand /
+    sponsorship / event-recap content (keynote highlights, booth tours, brand
+    spotlights, MWC / World Cup recaps, etc.) without touching hour-long
+    livestreams. Shorts are excluded by the duration band itself; we still apply
+    the explicit ``#shorts`` marker check as a belt-and-braces safety net.
+    Returns up to 15 horizontal-style results so the ranker has a clean pool to
+    pick the top-3 from.
 
     After ``search().list``, calls ``videos().list`` with ``part=statistics,contentDetails``
     to attach each video's public **view count** (``view_count``) and **duration**
@@ -91,9 +94,10 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
     youtube = build(
         YOUTUBE_API_SERVICE_NAME, YOUTUBE_API_VERSION, developerKey=YOUTUBE_API_KEY
     )
-    # Over-fetch (25) so post-filtering Shorts still leaves the ranker with a
-    # solid pool. ``videoDuration=short`` (<4 min) keeps the multimodal step
-    # cheap and fast for the demo; we drop true Shorts (<=60s) below in code.
+    # Over-fetch (25) so post-filtering still leaves the ranker with a solid
+    # pool. ``videoDuration=medium`` (4–20 min) is the sweet spot for brand
+    # audits: it covers event recaps, keynotes and brand spotlights, while
+    # keeping the multimodal pass bounded in cost.
     response = (
         youtube.search()
         .list(
@@ -102,7 +106,7 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
             type="video",
             maxResults=25,
             videoEmbeddable="true",
-            videoDuration="short",
+            videoDuration="medium",
         )
         .execute()
     )
