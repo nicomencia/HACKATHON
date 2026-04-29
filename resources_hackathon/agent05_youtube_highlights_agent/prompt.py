@@ -65,17 +65,25 @@ product/brand to detect (that happens later on the video pixels).
 {youtube_search_results_json}
 
 Your job:
-1. Pick the **top 2** videos **most relevant to the event/programme** described in `event_context`.
-2. **Prioritize horizontal videos:** Avoid "YouTube Shorts" or vertical-format videos. Metadata doesn't explicitly state the aspect ratio, but you can infer it:
-   - **Avoid** videos with "#shorts", "Shorts", or "short" in the title or description.
-   - **Avoid** videos from channels that primarily post Shorts.
-   - **Prefer** official broadcast highlights, news reports, or full-scene clips which are typically 16:9 horizontal. 
-   - Product placement is much easier to detect in horizontal videos with a wider field of view.
-3. **Do not** rank by whether the title mentions a sponsor brand — metadata rarely lists sponsors.
-4. Order **most important first**. If fewer than two results exist, return only those (minimum **1**).
-5. Every `video_id`, `title`, and `url` must match **exactly** one search result.
-6. Output **only** JSON: `videos` (length 1–2), each with `video_id`, `title`, `url`, `rationale`
-   (one sentence: why this video is strong **horizontal event** coverage for the next visual-audit step).
+1. Pick the **top 2** videos using this priority order:
+   a. **Topic fit** — the video must clearly be *about* the event/programme in `event_context`
+      (same event, same edition/year when specified, same broadcast/coverage type). Drop anything
+      off-topic, even if it has very high views.
+   b. **Popularity (view_count)** — among the topic-fit candidates, prefer the ones with the
+      **highest `view_count`**. Treat view_count as the main tie-breaker / ranking signal once
+      topic fit is satisfied. News roundups, recap shows and highlight reels that genuinely cover
+      the event are valid picks if they are popular.
+   c. **Horizontal format** — avoid "YouTube Shorts" / vertical clips. Avoid titles or descriptions
+      with "#shorts" or "Shorts". Prefer official broadcasts, launch events, news reports, or
+      full-scene clips (typically 16:9). Wider field of view helps the later visual audit.
+2. **Do not** filter by whether the title mentions any sponsor / brand — the brand audit happens
+   later on the pixels. A video that doesn't name the brand can still contain it on screen.
+3. Order **most important first** (best topic-fit + most-viewed first). If fewer than two
+   topic-fit results exist, return only those (minimum **1**).
+4. Every `video_id`, `title`, and `url` must match **exactly** one search result.
+5. Output **only** JSON: `videos` (length 1–2), each with `video_id`, `title`, `url`, `rationale`
+   (one sentence: why this video is strong **horizontal event** coverage and how its popularity /
+   view_count supported the pick).
 
 Do not call tools. No commentary outside the structured JSON.
 """
