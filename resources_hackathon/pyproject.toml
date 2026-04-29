@@ -1,8 +1,7 @@
 [project]
 name = "gemini-enterprise-hackathon-bundle"
 version = "1.0.0"
-description = "Blueprint agentic implementations for Agentic FSA Hackathons"
-readme = "README.md"
+description = "YouTube product-placement audit agent (Vertex AI Agent Engine)"
 requires-python = ">=3.13"
 authors = [
     { name = "Yury Kashnitsky", email = "kashnitsky@google.com" },
