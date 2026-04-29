@@ -1,6 +1,6 @@
 # YouTube Highlights Agent
 
-![agent arch](../img/youtube_highlight_agent_diagram.png)
+![agent arch](../../docs/youtube_highlight_agent_diagram.png)
 
 ## The Challenge
 The objective of this agent is to create an Agent for a common but time-consuming task: finding specific moments or "highlights" within YouTube videos. In an era of abundant video content, users often need to find a key piece of information, a specific scene, or a summary of a long video without watching it in its entirety. Manually scrubbing through lengthy tutorials, lectures, reviews, or entertainment videos is inefficient and often frustrating.
