@@ -330,7 +330,7 @@ def rank_output_callback(
     if ranked and ranked.videos:
         search_json = callback_context.state.get("youtube_search_results_json") or "[]"
         enriched: list[dict[str, str]] = []
-        for v in ranked.videos[:3]:
+        for v in ranked.videos[:2]:
             row: dict[str, str] = {
                 "video_id": v.video_id,
                 "title": v.title,
@@ -440,9 +440,9 @@ def _make_vision_before_model(slot_index: int):
                         types.Part(
                             text=(
                                 f"Per-Video Visual Placement Audit:\n"
-                                f"Video slot: {slot_index + 1} of 3\n"
+                                f"Video slot: {slot_index + 1} of 2\n"
                                 "Skipped: no video assigned to this slot "
-                                "(fewer than three videos were ranked).\n"
+                                "(fewer than two videos were ranked).\n"
                                 "Brand visible in this video: N/A"
                             )
                         )
@@ -458,7 +458,7 @@ def _make_vision_before_model(slot_index: int):
                         types.Part(
                             text=(
                                 f"Per-Video Visual Placement Audit:\n"
-                                f"Video slot: {slot_index + 1} of 3\n"
+                                f"Video slot: {slot_index + 1} of 2\n"
                                 "Skipped: invalid video entry in state."
                             )
                         )
@@ -569,7 +569,7 @@ def synthesizer_before_model_callback(
     Returns:
         ``None`` so the synthesizer LLM runs with a complete prompt.
     """
-    for i in range(3):
+    for i in range(2):
         callback_context.state.setdefault(
             f"placement_audit_segment_{i}",
             "[No audit output for this slot.]",
@@ -723,12 +723,11 @@ rank_agent = LlmAgent(
 _parallel_audits = ParallelAgent(
     name="parallel_placement_audits",
     description=(
-        "Runs up to three multimodal visual audits in parallel—one dedicated model call per ranked video."
+        "Runs up to two multimodal visual audits in parallel—one dedicated model call per ranked video."
     ),
     sub_agents=[
         _make_multimodal_auditor(0),
         _make_multimodal_auditor(1),
-        _make_multimodal_auditor(2),
     ],
 )
 

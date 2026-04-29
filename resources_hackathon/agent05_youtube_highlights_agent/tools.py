@@ -49,6 +49,11 @@ _SHORTS_MARKERS = ("#shorts", "#short", "/shorts/")
 # YouTube's own definition, not a Short. We keep a small safety margin to
 # tolerate metadata rounding (e.g. a 60.4s video reported as 60s).
 _SHORTS_MAX_SECONDS = 61
+# Hard upper bound on video length the ranker is allowed to see. Multimodal
+# audits scale roughly linearly with video duration in tokens, so capping
+# here keeps the audit pass within Vertex AI per-region quotas. 15 min is a
+# good fit for keynote / event-recap content without pulling 20-min livestreams.
+_MAX_VIDEO_SECONDS = 15 * 60
 # Final candidate pool size sent to the ranker; we over-fetch then trim.
 _RANKER_POOL_SIZE = 15
 
@@ -154,6 +159,9 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
                 row.update(extra)
 
     # Filter out true YouTube Shorts: <=60s OR explicit Shorts markers.
+    # Also drop anything longer than ``_MAX_VIDEO_SECONDS`` so the multimodal
+    # auditor can't be handed a video that will exhaust the per-region token
+    # quota for Gemini 2.5 Pro vision calls.
     # Videos with no duration metadata are kept (we only drop on positive
     # evidence of being a Short) so we never empty the pool by mistake.
     filtered: list[dict[str, str]] = []
@@ -164,6 +172,8 @@ def youtube_search(query: str, tool_context: ToolContext) -> list:
         except (TypeError, ValueError):
             dur = 0
         if dur and dur <= _SHORTS_MAX_SECONDS:
+            continue
+        if dur and dur > _MAX_VIDEO_SECONDS:
             continue
         if _looks_like_shorts(row):
             continue
